@@ -4,6 +4,9 @@
 export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 export const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
+// Public half of the Web Push key pair (for the iPhone Home Screen version).
+export const VAPID_PUBLIC_KEY = process.env.EXPO_PUBLIC_VAPID_PUBLIC_KEY ?? '';
+
 export const syncEnabled = () => SUPABASE_URL.length > 0 && SUPABASE_ANON_KEY.length > 0;
 
 // The challenge rules.

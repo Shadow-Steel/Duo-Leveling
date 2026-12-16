@@ -94,7 +94,7 @@ export function Settings({ app }: { app: AppModel }) {
             <Text style={styles.note}>
               Members: {app.group.players.map((x) => x.name).join(', ') || 'syncing…'}
               {'\n'}
-              Rival alerts on this phone: {app.pushReady ? 'on' : 'off (needs the installed app build, see README)'}
+              Rival alerts on this phone: {app.pushReady ? 'on' : app.alerts === 'native' ? 'off (needs the installed app, see README)' : 'off (turn on from the Quest screen)'}
             </Text>
           </>
         ) : (
