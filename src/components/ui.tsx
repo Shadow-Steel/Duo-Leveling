@@ -192,5 +192,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   stepBtnText: { color: colors.glow, fontSize: 22, fontWeight: '700' },
-  stepValue: { color: colors.text, fontFamily: mono, fontSize: 22, minWidth: 64, textAlign: 'center' },
+  stepValue: { color: colors.text, fontFamily: mono, fontSize: 22, minWidth: 48, marginHorizontal: 4, textAlign: 'center' },
 });
