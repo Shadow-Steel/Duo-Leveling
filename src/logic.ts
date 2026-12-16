@@ -1,0 +1,173 @@
+import { ABS_GOAL, PUSHUP_GOAL } from './config';
+import { LogEntry } from './types';
+
+export interface DayTotal {
+  pushups: number;
+  abs: number;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+export function dayKey(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function parseDay(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function addDays(key: string, n: number): string {
+  const d = parseDay(key);
+  d.setDate(d.getDate() + n);
+  return dayKey(d);
+}
+
+export function lastNDays(n: number, today = dayKey()): string[] {
+  const out: string[] = [];
+  for (let i = n - 1; i >= 0; i--) out.push(addDays(today, -i));
+  return out;
+}
+
+/** Monday of the week that contains `today`. */
+export function weekStart(today = dayKey()): string {
+  const d = parseDay(today);
+  const offset = (d.getDay() + 6) % 7; // Mon=0 … Sun=6
+  return addDays(today, -offset);
+}
+
+export function totalsByDay(logs: LogEntry[], playerId: string): Map<string, DayTotal> {
+  const m = new Map<string, DayTotal>();
+  for (const l of logs) {
+    if (l.playerId !== playerId) continue;
+    const t = m.get(l.day) ?? { pushups: 0, abs: 0 };
+    t.pushups += l.pushups;
+    t.abs += l.abs;
+    m.set(l.day, t);
+  }
+  return m;
+}
+
+export const isCleared = (t?: DayTotal) => !!t && t.pushups >= PUSHUP_GOAL && t.abs >= ABS_GOAL;
+
+/** Days in a row with the quest cleared. Today still counts as "alive" until it ends. */
+export function currentStreak(days: Map<string, DayTotal>, today = dayKey()): number {
+  let cursor = isCleared(days.get(today)) ? today : addDays(today, -1);
+  let n = 0;
+  while (isCleared(days.get(cursor))) {
+    n++;
+    cursor = addDays(cursor, -1);
+  }
+  return n;
+}
+
+export function bestStreak(days: Map<string, DayTotal>): number {
+  const cleared = [...days.entries()].filter(([, t]) => isCleared(t)).map(([d]) => d).sort();
+  let best = 0;
+  let run = 0;
+  let prev: string | null = null;
+  for (const d of cleared) {
+    run = prev && addDays(prev, 1) === d ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = d;
+  }
+  return best;
+}
+
+export interface Stats {
+  totalPushups: number;
+  totalAbs: number;
+  clearedDays: number;
+  streak: number;
+  best: number;
+  xp: number;
+  level: number;
+  xpIntoLevel: number;
+  xpForNext: number;
+  rank: Rank;
+  today: DayTotal;
+}
+
+// XP: 2 per pushup, 1 per ab rep, 50 bonus for each cleared day.
+export function xpFor(days: Map<string, DayTotal>): number {
+  let xp = 0;
+  for (const t of days.values()) {
+    xp += t.pushups * 2 + t.abs;
+    if (isCleared(t)) xp += 50;
+  }
+  return xp;
+}
+
+// Each level needs 25 more XP than the one before, starting at 100.
+// A plain 20 + 30 day earns 120 XP: about level 10 after two weeks, S rank after about a year.
+export function levelFromXp(xp: number) {
+  let level = 1;
+  let need = 100;
+  let rest = xp;
+  while (rest >= need) {
+    rest -= need;
+    level++;
+    need = 100 + 25 * (level - 1);
+  }
+  return { level, xpIntoLevel: rest, xpForNext: need };
+}
+
+export type RankLetter = 'E' | 'D' | 'C' | 'B' | 'A' | 'S';
+export interface Rank {
+  letter: RankLetter;
+  title: string;
+}
+
+const RANKS: { min: number; letter: RankLetter; title: string }[] = [
+  { min: 55, letter: 'S', title: 'Sovereign' },
+  { min: 35, letter: 'A', title: 'Champion' },
+  { min: 20, letter: 'B', title: 'Elite' },
+  { min: 10, letter: 'C', title: 'Vanguard' },
+  { min: 5, letter: 'D', title: 'Initiate' },
+  { min: 1, letter: 'E', title: 'Awakened' },
+];
+
+export function rankFor(level: number): Rank {
+  const r = RANKS.find((x) => level >= x.min) ?? RANKS[RANKS.length - 1];
+  return { letter: r.letter, title: r.title };
+}
+
+export function statsFor(logs: LogEntry[], playerId: string, today = dayKey()): Stats {
+  const days = totalsByDay(logs, playerId);
+  let totalPushups = 0;
+  let totalAbs = 0;
+  let clearedDays = 0;
+  for (const t of days.values()) {
+    totalPushups += t.pushups;
+    totalAbs += t.abs;
+    if (isCleared(t)) clearedDays++;
+  }
+  const xp = xpFor(days);
+  const lv = levelFromXp(xp);
+  return {
+    totalPushups,
+    totalAbs,
+    clearedDays,
+    streak: currentStreak(days, today),
+    best: bestStreak(days),
+    xp,
+    ...lv,
+    rank: rankFor(lv.level),
+    today: days.get(today) ?? { pushups: 0, abs: 0 },
+  };
+}
+
+export function weekTotals(logs: LogEntry[], playerId: string, today = dayKey()) {
+  const start = weekStart(today);
+  const days = totalsByDay(logs, playerId);
+  let reps = 0;
+  let cleared = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(start, i);
+    if (d > today) break;
+    const t = days.get(d);
+    if (t) reps += t.pushups + t.abs;
+    if (isCleared(t)) cleared++;
+  }
+  return { reps, cleared };
+}

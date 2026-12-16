@@ -1,0 +1,174 @@
+import React, { useMemo } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Bar, Label, SystemWindow } from '../components/ui';
+import { lastNDays, parseDay, statsFor, Stats, totalsByDay, weekTotals } from '../logic';
+import { colors, mono, rankColors } from '../theme';
+import { AppModel } from '../useApp';
+import { RankBadge } from './Quest';
+
+function StatCell({ label, value }: { label: string; value: string | number }) {
+  return (
+    <View style={styles.cell}>
+      <Label>{label}</Label>
+      <Text style={styles.cellValue}>{value}</Text>
+    </View>
+  );
+}
+
+function H2HRow({ label, a, b }: { label: string; a: number; b: number }) {
+  const aWins = a > b;
+  const bWins = b > a;
+  return (
+    <View style={styles.h2hRow}>
+      <Text style={[styles.h2hVal, { color: aWins ? colors.glow : colors.textDim, textAlign: 'left' }]}>
+        {a}
+        {aWins ? ' ◀' : ''}
+      </Text>
+      <Text style={styles.h2hLabel}>{label}</Text>
+      <Text style={[styles.h2hVal, { color: bWins ? colors.rival : colors.textDim, textAlign: 'right' }]}>
+        {bWins ? '▶ ' : ''}
+        {b}
+      </Text>
+    </View>
+  );
+}
+
+function Chart({ series }: { series: { color: string; days: Map<string, { pushups: number; abs: number }> }[] }) {
+  const days = lastNDays(14);
+  const max = Math.max(
+    50,
+    ...series.flatMap((s) => days.map((d) => {
+      const t = s.days.get(d);
+      return t ? t.pushups + t.abs : 0;
+    })),
+  );
+  return (
+    <View>
+      <View style={styles.chart}>
+        {days.map((d) => (
+          <View key={d} style={styles.chartCol}>
+            <View style={styles.chartBars}>
+              {series.map((s, i) => {
+                const t = s.days.get(d);
+                const v = t ? t.pushups + t.abs : 0;
+                return (
+                  <View
+                    key={i}
+                    style={{
+                      width: series.length > 1 ? 6 : 10,
+                      height: `${(v / max) * 100}%`,
+                      backgroundColor: s.color,
+                      borderRadius: 2,
+                      marginHorizontal: 1,
+                    }}
+                  />
+                );
+              })}
+            </View>
+            <Text style={styles.chartLabel}>{parseDay(d).getDate()}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={[styles.chartGoal, { bottom: 18 + (110 * 50) / max }]} />
+    </View>
+  );
+}
+
+function Sheet({ name, s, color }: { name: string; s: Stats; color: string }) {
+  return (
+    <SystemWindow title="STATUS" accent={color}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name}>{name}</Text>
+          <Text style={[styles.title, { color: rankColors[s.rank.letter] }]}>
+            {s.rank.letter}-Rank · {s.rank.title}
+          </Text>
+        </View>
+        <RankBadge letter={s.rank.letter} size={42} />
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+        <Text style={styles.lv}>LV. {s.level}</Text>
+        <Text style={styles.xp}>
+          {s.xpIntoLevel}/{s.xpForNext} XP
+        </Text>
+      </View>
+      <Bar value={s.xpIntoLevel} max={s.xpForNext} color={color} />
+      <View style={styles.grid}>
+        <StatCell label="Streak" value={`${s.streak}d`} />
+        <StatCell label="Best" value={`${s.best}d`} />
+        <StatCell label="Cleared" value={s.clearedDays} />
+        <StatCell label="Pushups" value={s.totalPushups} />
+        <StatCell label="Ab reps" value={s.totalAbs} />
+        <StatCell label="Total XP" value={s.xp} />
+      </View>
+    </SystemWindow>
+  );
+}
+
+export function Status({ app }: { app: AppModel }) {
+  const profile = app.profile!;
+  const me = useMemo(() => statsFor(app.logs, profile.id), [app.logs, profile.id]);
+  const rival = app.group.players.find((p) => p.id !== profile.id);
+  const them = useMemo(() => (rival ? statsFor(app.group.logs, rival.id) : null), [app.group.logs, rival]);
+  const myWeek = weekTotals(app.logs, profile.id);
+  const theirWeek = rival ? weekTotals(app.group.logs, rival.id) : null;
+
+  return (
+    <ScrollView
+      contentContainerStyle={styles.scroll}
+      refreshControl={<RefreshControl refreshing={app.syncing} onRefresh={app.sync} tintColor={colors.glow} />}
+    >
+      <Sheet name={profile.name} s={me} color={colors.glow} />
+
+      {rival && them && theirWeek ? (
+        <SystemWindow title="HEAD TO HEAD" accent={colors.rival}>
+          <View style={styles.h2hRow}>
+            <Text style={[styles.h2hName, { color: colors.glow, textAlign: 'left' }]}>{profile.name}</Text>
+            <Text style={styles.h2hLabel}>vs</Text>
+            <Text style={[styles.h2hName, { color: colors.rival, textAlign: 'right' }]}>{rival.name}</Text>
+          </View>
+          <H2HRow label="Level" a={me.level} b={them.level} />
+          <H2HRow label="Streak" a={me.streak} b={them.streak} />
+          <H2HRow label="Best streak" a={me.best} b={them.best} />
+          <H2HRow label="Cleared this week" a={myWeek.cleared} b={theirWeek.cleared} />
+          <H2HRow label="Reps this week" a={myWeek.reps} b={theirWeek.reps} />
+          <H2HRow label="All-time reps" a={me.totalPushups + me.totalAbs} b={them.totalPushups + them.totalAbs} />
+          <H2HRow label="Days cleared" a={me.clearedDays} b={them.clearedDays} />
+        </SystemWindow>
+      ) : null}
+
+      <SystemWindow title="LAST 14 DAYS">
+        <Chart
+          series={[
+            { color: colors.glow, days: totalsByDay(app.logs, profile.id) },
+            ...(rival ? [{ color: colors.rival, days: totalsByDay(app.group.logs, rival.id) }] : []),
+          ]}
+        />
+        <Text style={styles.legend}>Total reps per day. Dashed line = daily quest (50).</Text>
+      </SystemWindow>
+
+      {rival && them ? <Sheet name={rival.name} s={them} color={colors.rival} /> : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { padding: 16, paddingBottom: 40 },
+  name: { color: colors.text, fontSize: 22, fontWeight: '800' },
+  title: { fontFamily: mono, fontSize: 13, marginTop: 2 },
+  lv: { color: colors.text, fontFamily: mono, fontSize: 16, fontWeight: '700' },
+  xp: { color: colors.textDim, fontFamily: mono, fontSize: 13 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12 },
+  cell: { width: '33.33%', paddingVertical: 10 },
+  cellValue: { color: colors.text, fontSize: 22, fontWeight: '700', marginTop: 4 },
+  h2hRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(127,147,181,0.25)' },
+  h2hName: { flex: 1, fontWeight: '800', fontSize: 15 },
+  h2hVal: { flex: 1, fontFamily: mono, fontSize: 17, fontWeight: '700' },
+  h2hLabel: { color: colors.textDim, fontSize: 12, textAlign: 'center', flex: 1.4 },
+  chart: { flexDirection: 'row', height: 128, alignItems: 'flex-end' },
+  chartCol: { flex: 1, alignItems: 'center' },
+  chartBars: { height: 110, flexDirection: 'row', alignItems: 'flex-end' },
+  chartLabel: { color: colors.textDim, fontSize: 9, marginTop: 4, fontFamily: mono },
+  chartGoal: { position: 'absolute', left: 0, right: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: colors.gold, opacity: 0.6 },
+  legend: { color: colors.textDim, fontSize: 12, marginTop: 10 },
+});
