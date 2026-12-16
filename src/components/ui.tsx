@@ -18,10 +18,7 @@ export function SystemWindow({
 }) {
   return (
     <View style={[styles.windowOuter, { shadowColor: accent, borderColor: accent }, style]}>
-      <LinearGradient
-        colors={['rgba(20, 45, 90, 0.95)', 'rgba(8, 16, 34, 0.95)']}
-        style={styles.windowInner}
-      >
+      <LinearGradient colors={['rgba(20, 45, 90, 0.95)', 'rgba(8, 16, 34, 0.95)']} style={styles.windowInner}>
         {title ? (
           <View style={styles.titleRow}>
             <View style={[styles.titleLine, { backgroundColor: accent }]} />
@@ -35,7 +32,17 @@ export function SystemWindow({
   );
 }
 
-export function Bar({ value, max, color = colors.glow, height = 10 }: { value: number; max: number; color?: string; height?: number }) {
+export function Bar({
+  value,
+  max,
+  color = colors.glow,
+  height = 10,
+}: {
+  value: number;
+  max: number;
+  color?: string;
+  height?: number;
+}) {
   const pct = Math.max(0, Math.min(1, max > 0 ? value / max : 0));
   const anim = useRef(new Animated.Value(pct)).current;
   useEffect(() => {
@@ -95,7 +102,9 @@ export function GlowButton({
       ]}
     >
       {({ pressed }) => (
-        <Text style={[styles.buttonText, small && { fontSize: 14 }, { color: pressed && !outline ? colors.bg : color }]}>
+        <Text
+          style={[styles.buttonText, small && { fontSize: 14 }, { color: pressed && !outline ? colors.bg : color }]}
+        >
           {label}
         </Text>
       )}

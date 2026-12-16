@@ -1,16 +1,42 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui';
-import { syncEnabled } from '../config';
+import { CODE_LENGTH, normalizeCode } from '../ids';
 import { colors, mono } from '../theme';
 import { AB_EXERCISES, AbExercise } from '../types';
 import { AppModel, JoinMode } from '../useApp';
 
-export function Chip({ label, active, onPress, color = colors.glow }: { label: string; active: boolean; onPress: () => void; color?: string }) {
+export function Chip({
+  label,
+  active,
+  onPress,
+  color = colors.glow,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  color?: string;
+}) {
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.chip, { borderColor: active ? color : 'rgba(127,147,181,0.35)', backgroundColor: active ? 'rgba(79,195,255,0.14)' : 'transparent' }]}
+      style={[
+        styles.chip,
+        {
+          borderColor: active ? color : 'rgba(127,147,181,0.35)',
+          backgroundColor: active ? 'rgba(79,195,255,0.14)' : 'transparent',
+        },
+      ]}
     >
       <Text style={[styles.chipText, { color: active ? color : colors.textDim }]}>{label}</Text>
     </Pressable>
@@ -30,13 +56,6 @@ export function GroupPicker({
   setCode: (c: string) => void;
   allowSolo?: boolean;
 }) {
-  if (!syncEnabled()) {
-    return (
-      <Text style={styles.note}>
-        Group sync is not set up in this build yet, so you will train solo for now. Your progress is saved on this phone.
-      </Text>
-    );
-  }
   return (
     <View>
       <View style={styles.row}>
@@ -44,16 +63,16 @@ export function GroupPicker({
         <Chip label="Join with code" active={mode === 'join'} onPress={() => setMode('join')} />
         {allowSolo ? <Chip label="Solo" active={mode === 'solo'} onPress={() => setMode('solo')} /> : null}
       </View>
-      {mode === 'create' ? <Text style={styles.note}>You'll get a 6-character code to send to your friend.</Text> : null}
+      {mode === 'create' ? <Text style={styles.note}>You'll get a party code to send to your friend.</Text> : null}
       {mode === 'join' ? (
         <TextInput
           value={code}
           onChangeText={(t) => setCode(t.toUpperCase())}
-          placeholder="ENTER CODE"
+          placeholder="XXXXX-XXXXX"
           placeholderTextColor={colors.textDim}
           autoCapitalize="characters"
           autoCorrect={false}
-          maxLength={6}
+          maxLength={CODE_LENGTH + 4}
           style={[styles.input, styles.codeInput]}
         />
       ) : null}
@@ -71,7 +90,7 @@ export function Onboarding({ app }: { app: AppModel }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canGo = name.trim().length > 0 && (mode !== 'join' || code.trim().length === 6 || !syncEnabled());
+  const canGo = name.trim().length > 0 && (mode !== 'join' || normalizeCode(code) !== null);
 
   const submit = async () => {
     setBusy(true);
@@ -88,10 +107,11 @@ export function Onboarding({ app }: { app: AppModel }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Text style={styles.system}>[ SYSTEM ]</Text>
+        <Text style={styles.system}>[ DUO LEVELING · SYSTEM ]</Text>
         <Text style={styles.headline}>You have been selected.</Text>
         <Text style={styles.sub}>
-          Every day a Daily Quest appears: 20 pushups and 30 ab reps. Clear it to level up. Miss it and your streak resets.
+          Every day a Daily Quest appears: 20 pushups and 30 ab reps. Clear it to level up. Miss it and your streak
+          resets.
         </Text>
 
         <SystemWindow title="PLAYER">
@@ -131,7 +151,9 @@ export function Onboarding({ app }: { app: AppModel }) {
         ) : (
           <GlowButton label="ACCEPT THE QUEST" onPress={submit} disabled={!canGo} />
         )}
-        <Text style={[styles.note, { textAlign: 'center', marginTop: 12 }]}>No account needed. Allow notifications when asked.</Text>
+        <Text style={[styles.note, { textAlign: 'center', marginTop: 12 }]}>
+          No account needed. Progress is saved on this phone and shared with your party.
+        </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -150,7 +172,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginTop: 6,
   },
-  codeInput: { fontFamily: mono, letterSpacing: 8, fontSize: 24, textAlign: 'center', marginTop: 14 },
+  codeInput: { fontFamily: mono, letterSpacing: 3, fontSize: 22, textAlign: 'center', marginTop: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   chip: { borderWidth: 1, borderRadius: 4, paddingVertical: 7, paddingHorizontal: 10 },
   chipText: { fontSize: 13, fontWeight: '600' },

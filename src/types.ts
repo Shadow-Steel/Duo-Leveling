@@ -17,6 +17,7 @@ export interface Profile {
   reminderMinute: number;
   abExercise: AbExercise;
   createdAt: string;
+  alertsSetUp?: boolean; // the person confirmed they subscribed in the ntfy app
 }
 
 /** One check-in: a set of reps logged at one moment. A day can have many. */
@@ -27,18 +28,26 @@ export interface LogEntry {
   pushups: number;
   abs: number;
   at: string; // ISO timestamp
-  synced?: boolean;
 }
 
-export interface Player {
+/**
+ * What each phone publishes about itself to the party. It is a full snapshot,
+ * so a missed message never matters: the next one replaces it.
+ */
+export interface PlayerState {
+  v: 1;
   id: string;
   name: string;
-  abExercise: string;
-  pushToken: string | null;
+  ab: string;
+  topic: string; // this player's personal alert topic
+  at: string; // when it was published (ISO)
+  today: string; // the publisher's local date when published
+  days: Record<string, [number, number]>; // recent days: [pushups, abs]
+  pre: number; // cleared-day run that ends just before the oldest day in `days`
+  tot: { p: number; a: number; c: number; best: number; xp: number };
 }
 
 export interface GroupState {
-  players: Player[];
-  logs: LogEntry[]; // logs of the other players
+  players: PlayerState[]; // the other members, latest snapshot of each
   lastSync: string | null;
 }

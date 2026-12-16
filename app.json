@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Ascend",
-    "slug": "ascend-daily-quest",
+    "name": "Duo Leveling",
+    "slug": "duo-leveling",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -9,10 +9,10 @@
     "backgroundColor": "#05070D",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.ascend.dailyquest"
+      "bundleIdentifier": "com.duoleveling.app"
     },
     "android": {
-      "package": "com.ascend.dailyquest",
+      "package": "com.duoleveling.app",
       "adaptiveIcon": {
         "backgroundColor": "#05070D",
         "foregroundImage": "./assets/android-icon-foreground.png",
