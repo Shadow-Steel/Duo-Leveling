@@ -1,5 +1,5 @@
 import { ABS_GOAL, PUSHUP_GOAL } from './config';
-import { LogEntry } from './types';
+import { LogEntry, PlayerState } from './types';
 
 export interface DayTotal {
   pushups: number;
@@ -50,19 +50,33 @@ export function totalsByDay(logs: LogEntry[], playerId: string): Map<string, Day
 
 export const isCleared = (t?: DayTotal) => !!t && t.pushups >= PUSHUP_GOAL && t.abs >= ABS_GOAL;
 
-/** Days in a row with the quest cleared. Today still counts as "alive" until it ends. */
-export function currentStreak(days: Map<string, DayTotal>, today = dayKey()): number {
-  let cursor = isCleared(days.get(today)) ? today : addDays(today, -1);
+/** Cleared days in a row ending on `from` (inclusive), walking backwards. */
+function runEndingAt(days: Map<string, DayTotal>, from: string, stopBefore?: string): { n: number; hitStop: boolean } {
+  let cursor = from;
   let n = 0;
   while (isCleared(days.get(cursor))) {
     n++;
     cursor = addDays(cursor, -1);
+    if (stopBefore && cursor < stopBefore) return { n, hitStop: true };
   }
-  return n;
+  return { n, hitStop: false };
+}
+
+/**
+ * Days in a row with the quest cleared. Today still counts as "alive" until it ends.
+ * For a rival we only know recent days; `pre` carries the run from before `windowStart`.
+ */
+export function currentStreak(days: Map<string, DayTotal>, today = dayKey(), pre = 0, windowStart?: string): number {
+  const from = isCleared(days.get(today)) ? today : addDays(today, -1);
+  const r = runEndingAt(days, from, windowStart);
+  return r.hitStop ? r.n + pre : r.n;
 }
 
 export function bestStreak(days: Map<string, DayTotal>): number {
-  const cleared = [...days.entries()].filter(([, t]) => isCleared(t)).map(([d]) => d).sort();
+  const cleared = [...days.entries()]
+    .filter(([, t]) => isCleared(t))
+    .map(([d]) => d)
+    .sort();
   let best = 0;
   let run = 0;
   let prev: string | null = null;
@@ -157,9 +171,8 @@ export function statsFor(logs: LogEntry[], playerId: string, today = dayKey()): 
   };
 }
 
-export function weekTotals(logs: LogEntry[], playerId: string, today = dayKey()) {
+export function weekTotals(days: Map<string, DayTotal>, today = dayKey()) {
   const start = weekStart(today);
-  const days = totalsByDay(logs, playerId);
   let reps = 0;
   let cleared = 0;
   for (let i = 0; i < 7; i++) {
@@ -170,4 +183,58 @@ export function weekTotals(logs: LogEntry[], playerId: string, today = dayKey())
     if (isCleared(t)) cleared++;
   }
   return { reps, cleared };
+}
+
+// ---- Snapshots shared with the party -------------------------------------------------
+
+export const WINDOW_DAYS = 60;
+
+/** Build the snapshot this phone publishes about its player. Stays well under ntfy's 4 KB limit. */
+export function buildState(
+  me: { id: string; name: string; abExercise: string },
+  topic: string,
+  logs: LogEntry[],
+  today = dayKey(),
+): PlayerState {
+  const all = totalsByDay(logs, me.id);
+  const windowStart = addDays(today, -(WINDOW_DAYS - 1));
+  const days: Record<string, [number, number]> = {};
+  for (const [d, t] of all) if (d >= windowStart && d <= today) days[d] = [t.pushups, t.abs];
+  const s = statsFor(logs, me.id, today);
+  return {
+    v: 1,
+    id: me.id,
+    name: me.name,
+    ab: me.abExercise,
+    topic,
+    at: new Date().toISOString(),
+    today,
+    days,
+    pre: runEndingAt(all, addDays(windowStart, -1)).n,
+    tot: { p: s.totalPushups, a: s.totalAbs, c: s.clearedDays, best: s.best, xp: s.xp },
+  };
+}
+
+export function daysOf(state: PlayerState): Map<string, DayTotal> {
+  const m = new Map<string, DayTotal>();
+  for (const [d, [p, a]] of Object.entries(state.days)) m.set(d, { pushups: p, abs: a });
+  return m;
+}
+
+/** A rival's stats from their latest snapshot. */
+export function statsFromState(st: PlayerState, today = dayKey()): Stats {
+  const days = daysOf(st);
+  const windowStart = addDays(st.today, -(WINDOW_DAYS - 1));
+  const lv = levelFromXp(st.tot.xp);
+  return {
+    totalPushups: st.tot.p,
+    totalAbs: st.tot.a,
+    clearedDays: st.tot.c,
+    streak: currentStreak(days, today, st.pre, windowStart),
+    best: st.tot.best,
+    xp: st.tot.xp,
+    ...lv,
+    rank: rankFor(lv.level),
+    today: days.get(today) ?? { pushups: 0, abs: 0 },
+  };
 }

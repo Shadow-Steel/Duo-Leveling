@@ -1,28 +1,67 @@
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import {
+  Animated,
+  Linking,
+  Platform,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Bar, GlowButton, Label, Stepper, SystemWindow } from '../components/ui';
 import { ABS_GOAL, PUSHUP_GOAL } from '../config';
-import { dayKey, isCleared, lastNDays, parseDay, statsFor, totalsByDay } from '../logic';
+import {
+  DayTotal,
+  daysOf,
+  dayKey,
+  isCleared,
+  lastNDays,
+  parseDay,
+  statsFor,
+  statsFromState,
+  totalsByDay,
+} from '../logic';
+import { needsHomeScreenInstall } from '../notifications';
+import { prettyCode } from '../ids';
+import { ntfyAppLink, ntfyWebLink } from '../relay';
 import { colors, mono, rankColors } from '../theme';
-import { LogEntry } from '../types';
 import { AppModel, LogResult } from '../useApp';
 
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+function timeAgo(iso: string) {
+  const mins = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (mins < 2) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
+}
 
 export function RankBadge({ letter, size = 34 }: { letter: string; size?: number }) {
   const c = rankColors[letter] ?? colors.glow;
   return (
     <View style={[styles.badge, { width: size, height: size, borderColor: c, shadowColor: c }]}>
-      <Text style={{ color: c, fontWeight: '900', fontSize: size * 0.5, fontFamily: mono, transform: [{ rotate: '-45deg' }] }}>
+      <Text
+        style={{
+          color: c,
+          fontWeight: '900',
+          fontSize: size * 0.5,
+          fontFamily: mono,
+          transform: [{ rotate: '-45deg' }],
+        }}
+      >
         {letter}
       </Text>
     </View>
   );
 }
 
-function WeekDots({ logs, playerId, color }: { logs: LogEntry[]; playerId: string; color: string }) {
-  const days = totalsByDay(logs, playerId);
+function WeekDots({ days, color }: { days: Map<string, DayTotal>; color: string }) {
   const today = dayKey();
   return (
     <View style={styles.dots}>
@@ -48,7 +87,17 @@ function WeekDots({ logs, playerId, color }: { logs: LogEntry[]; playerId: strin
   );
 }
 
-function Counter({ label, value, setValue, chips }: { label: string; value: number; setValue: (n: number) => void; chips: number[] }) {
+function Counter({
+  label,
+  value,
+  setValue,
+  chips,
+}: {
+  label: string;
+  value: number;
+  setValue: (n: number) => void;
+  chips: number[];
+}) {
   return (
     <View style={{ marginBottom: 14 }}>
       <Label>{label}</Label>
@@ -89,12 +138,16 @@ function ClearedOverlay({ result, onClose }: { result: LogResult | null; onClose
               <>
                 <Text style={styles.overlayBig}>QUEST CLEARED</Text>
                 <Text style={styles.overlayLine}>Reward: +50 bonus XP</Text>
-                <Text style={styles.overlayLine}>Streak: {result.streak} day{result.streak === 1 ? '' : 's'}</Text>
+                <Text style={styles.overlayLine}>
+                  Streak: {result.streak} day{result.streak === 1 ? '' : 's'}
+                </Text>
               </>
             ) : null}
             {leveled ? (
               <>
-                <Text style={[styles.overlayBig, { color: colors.gold, marginTop: result?.clearedNow ? 16 : 0 }]}>LEVEL UP!</Text>
+                <Text style={[styles.overlayBig, { color: colors.gold, marginTop: result?.clearedNow ? 16 : 0 }]}>
+                  LEVEL UP!
+                </Text>
                 <Text style={styles.overlayLine}>
                   Level {result!.levelBefore} → {result!.levelAfter}
                 </Text>
@@ -109,38 +162,72 @@ function ClearedOverlay({ result, onClose }: { result: LogResult | null; onClose
 }
 
 function AlertsCard({ app }: { app: AppModel }) {
-  if (app.alerts === 'needs-install')
+  const [copied, setCopied] = useState(false);
+  if (needsHomeScreenInstall())
     return (
       <SystemWindow title="INSTALL" accent={colors.gold}>
-        <Text style={styles.news}>Add Ascend to your Home Screen</Text>
+        <Text style={styles.news}>Add Duo Leveling to your Home Screen</Text>
         <Text style={styles.questSub}>
-          In Safari tap the Share button (square with an arrow), then "Add to Home Screen". Open Ascend from the new icon
-          to get your daily reminder and rival alerts.
+          In Safari tap the Share button (square with an arrow), then "Add to Home Screen". Then open Duo Leveling from
+          the new icon. This keeps your progress safe.
         </Text>
       </SystemWindow>
     );
-  if (app.alerts === 'off')
-    return (
-      <SystemWindow title="NOTIFICATIONS" accent={colors.gold}>
-        <Text style={styles.questSub}>Turn on notifications for your daily reminder and rival alerts.</Text>
-        <GlowButton label="TURN ON" small color={colors.gold} onPress={app.enableAlerts} />
-      </SystemWindow>
-    );
-  if (app.alerts === 'blocked')
-    return (
-      <SystemWindow title="NOTIFICATIONS" accent={colors.danger}>
-        <Text style={styles.questSub}>
-          Notifications are blocked. On iPhone: Settings, Notifications, Ascend, then Allow Notifications.
+  const p = app.profile!;
+  if (p.alertsSetUp || !app.myTopic) return null;
+  const topic = app.myTopic;
+  return (
+    <SystemWindow title="ALERTS" accent={colors.gold}>
+      <Text style={styles.news}>Get your alerts with ntfy</Text>
+      <Text style={styles.questSub}>
+        {p.groupCode ? 'Rival alerts' : 'Alerts'}
+        {Platform.OS === 'web' ? ' and your daily reminder' : ''} arrive through the free ntfy app (no sign-up). Install
+        "ntfy" from the Play Store or App Store, then tap the button below. On iPhone you can instead use ntfy's web app
+        added to your Home Screen.
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+        <GlowButton
+          label="NTFY APP"
+          small
+          color={colors.gold}
+          onPress={() => Linking.openURL(ntfyAppLink(topic))}
+          style={{ flex: 1 }}
+        />
+        <GlowButton
+          label="NTFY WEB"
+          small
+          outline
+          color={colors.gold}
+          onPress={() => Linking.openURL(ntfyWebLink(topic))}
+          style={{ flex: 1 }}
+        />
+      </View>
+      <Pressable
+        onPress={() => {
+          Clipboard.setStringAsync(topic);
+          setCopied(true);
+        }}
+      >
+        <Text style={styles.topic}>
+          {copied ? 'Copied: ' : 'Your topic (tap to copy): '}
+          {topic}
         </Text>
-      </SystemWindow>
-    );
-  return null;
+      </Pressable>
+      <GlowButton
+        label="DONE, I'M SUBSCRIBED"
+        small
+        outline
+        onPress={() => app.updateProfile({ alertsSetUp: true })}
+        style={{ marginTop: 10 }}
+      />
+    </SystemWindow>
+  );
 }
 
 export function Quest({ app }: { app: AppModel }) {
   const profile = app.profile!;
   const me = useMemo(() => statsFor(app.logs, profile.id), [app.logs, profile.id]);
-  const rivals = app.group.players.filter((p) => p.id !== profile.id);
+  const rivals = app.group.players;
   const todayLogs = app.logs.filter((l) => l.day === dayKey());
 
   const remainingP = Math.max(0, PUSHUP_GOAL - me.today.pushups);
@@ -200,7 +287,11 @@ export function Quest({ app }: { app: AppModel }) {
               [{me.today.pushups}/{PUSHUP_GOAL}]
             </Text>
           </View>
-          <Bar value={me.today.pushups} max={PUSHUP_GOAL} color={me.today.pushups >= PUSHUP_GOAL ? colors.success : colors.glow} />
+          <Bar
+            value={me.today.pushups}
+            max={PUSHUP_GOAL}
+            color={me.today.pushups >= PUSHUP_GOAL ? colors.success : colors.glow}
+          />
           <View style={[styles.goalRow, { marginTop: 14 }]}>
             <Text style={styles.goalName}>{profile.abExercise}</Text>
             <Text style={styles.goalCount}>
@@ -227,14 +318,14 @@ export function Quest({ app }: { app: AppModel }) {
         </SystemWindow>
 
         <SystemWindow title="YOUR WEEK">
-          <WeekDots logs={app.logs} playerId={profile.id} color={colors.glow} />
+          <WeekDots days={totalsByDay(app.logs, profile.id)} color={colors.glow} />
           <Text style={styles.streak}>
             🔥 {me.streak} day streak · best {me.best}
           </Text>
         </SystemWindow>
 
         {rivals.map((r) => {
-          const s = statsFor(app.group.logs, r.id);
+          const s = statsFromState(r);
           const done = isCleared(s.today);
           return (
             <SystemWindow key={r.id} title="RIVAL" accent={colors.rival}>
@@ -255,7 +346,7 @@ export function Quest({ app }: { app: AppModel }) {
               </View>
               <Bar value={s.today.pushups} max={PUSHUP_GOAL} color={colors.rival} height={6} />
               <View style={[styles.goalRow, { marginTop: 8 }]}>
-                <Text style={styles.goalNameSmall}>{r.abExercise}</Text>
+                <Text style={styles.goalNameSmall}>{r.ab}</Text>
                 <Text style={styles.goalCountSmall}>
                   {s.today.abs}/{ABS_GOAL}
                 </Text>
@@ -264,7 +355,8 @@ export function Quest({ app }: { app: AppModel }) {
               <Text style={[styles.status, { color: done ? colors.success : colors.textDim }]}>
                 {done ? '✓ CLEARED TODAY' : 'Not cleared yet'}
               </Text>
-              <WeekDots logs={app.group.logs} playerId={r.id} color={colors.rival} />
+              <WeekDots days={daysOf(r)} color={colors.rival} />
+              <Text style={styles.seen}>Last update {timeAgo(r.at)}</Text>
             </SystemWindow>
           );
         })}
@@ -272,8 +364,10 @@ export function Quest({ app }: { app: AppModel }) {
         {profile.groupCode && rivals.length === 0 ? (
           <SystemWindow title="RIVAL" accent={colors.rival}>
             <Text style={styles.news}>Waiting for your friend to join.</Text>
-            <Text style={styles.questSub}>Send them this code. They choose "Join with code" when they open the app.</Text>
-            <Text style={styles.code}>{profile.groupCode}</Text>
+            <Text style={styles.questSub}>
+              Send them this code. They choose "Join with code" when they open the app.
+            </Text>
+            <Text style={styles.code}>{prettyCode(profile.groupCode)}</Text>
           </SystemWindow>
         ) : null}
 
@@ -316,9 +410,18 @@ const styles = StyleSheet.create({
   dotLabel: { color: colors.textDim, fontSize: 11, marginTop: 4, fontFamily: mono },
   streak: { color: colors.text, textAlign: 'center', marginTop: 14, fontSize: 15 },
   news: { color: colors.text, fontSize: 16, fontWeight: '600', marginBottom: 4 },
-  code: { color: colors.rival, fontFamily: mono, fontSize: 34, letterSpacing: 10, textAlign: 'center', marginTop: 6 },
+  code: { color: colors.rival, fontFamily: mono, fontSize: 26, letterSpacing: 4, textAlign: 'center', marginTop: 6 },
+  topic: { color: colors.textDim, fontFamily: mono, fontSize: 11 },
+  seen: { color: colors.textDim, fontSize: 11, textAlign: 'right', marginTop: 8 },
   syncErr: { color: colors.danger, textAlign: 'center', fontSize: 12 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', padding: 24 },
-  overlayBig: { color: colors.success, fontFamily: mono, fontSize: 28, fontWeight: '900', textAlign: 'center', letterSpacing: 3 },
+  overlayBig: {
+    color: colors.success,
+    fontFamily: mono,
+    fontSize: 28,
+    fontWeight: '900',
+    textAlign: 'center',
+    letterSpacing: 3,
+  },
   overlayLine: { color: colors.text, textAlign: 'center', fontSize: 16, marginTop: 6 },
 });

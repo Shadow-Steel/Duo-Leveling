@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Bar, Label, SystemWindow } from '../components/ui';
-import { lastNDays, parseDay, statsFor, Stats, totalsByDay, weekTotals } from '../logic';
+import { daysOf, lastNDays, parseDay, statsFor, statsFromState, Stats, totalsByDay, weekTotals } from '../logic';
 import { colors, mono, rankColors } from '../theme';
 import { AppModel } from '../useApp';
 import { RankBadge } from './Quest';
@@ -37,10 +37,12 @@ function Chart({ series }: { series: { color: string; days: Map<string, { pushup
   const days = lastNDays(14);
   const max = Math.max(
     50,
-    ...series.flatMap((s) => days.map((d) => {
-      const t = s.days.get(d);
-      return t ? t.pushups + t.abs : 0;
-    })),
+    ...series.flatMap((s) =>
+      days.map((d) => {
+        const t = s.days.get(d);
+        return t ? t.pushups + t.abs : 0;
+      }),
+    ),
   );
   return (
     <View>
@@ -108,10 +110,12 @@ function Sheet({ name, s, color }: { name: string; s: Stats; color: string }) {
 export function Status({ app }: { app: AppModel }) {
   const profile = app.profile!;
   const me = useMemo(() => statsFor(app.logs, profile.id), [app.logs, profile.id]);
-  const rival = app.group.players.find((p) => p.id !== profile.id);
-  const them = useMemo(() => (rival ? statsFor(app.group.logs, rival.id) : null), [app.group.logs, rival]);
-  const myWeek = weekTotals(app.logs, profile.id);
-  const theirWeek = rival ? weekTotals(app.group.logs, rival.id) : null;
+  const rival = app.group.players[0];
+  const them = useMemo(() => (rival ? statsFromState(rival) : null), [rival]);
+  const myDays = useMemo(() => totalsByDay(app.logs, profile.id), [app.logs, profile.id]);
+  const theirDays = useMemo(() => (rival ? daysOf(rival) : null), [rival]);
+  const myWeek = weekTotals(myDays);
+  const theirWeek = theirDays ? weekTotals(theirDays) : null;
 
   return (
     <ScrollView
@@ -140,8 +144,8 @@ export function Status({ app }: { app: AppModel }) {
       <SystemWindow title="LAST 14 DAYS">
         <Chart
           series={[
-            { color: colors.glow, days: totalsByDay(app.logs, profile.id) },
-            ...(rival ? [{ color: colors.rival, days: totalsByDay(app.group.logs, rival.id) }] : []),
+            { color: colors.glow, days: myDays },
+            ...(theirDays ? [{ color: colors.rival, days: theirDays }] : []),
           ]}
         />
         <Text style={styles.legend}>Total reps per day. Dashed line = daily quest (50).</Text>
@@ -161,7 +165,13 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12 },
   cell: { width: '33.33%', paddingVertical: 10 },
   cellValue: { color: colors.text, fontSize: 22, fontWeight: '700', marginTop: 4 },
-  h2hRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(127,147,181,0.25)' },
+  h2hRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 7,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(127,147,181,0.25)',
+  },
   h2hName: { flex: 1, fontWeight: '800', fontSize: 15 },
   h2hVal: { flex: 1, fontFamily: mono, fontSize: 17, fontWeight: '700' },
   h2hLabel: { color: colors.textDim, fontSize: 12, textAlign: 'center', flex: 1.4 },
@@ -169,6 +179,14 @@ const styles = StyleSheet.create({
   chartCol: { flex: 1, alignItems: 'center' },
   chartBars: { height: 110, flexDirection: 'row', alignItems: 'flex-end' },
   chartLabel: { color: colors.textDim, fontSize: 9, marginTop: 4, fontFamily: mono },
-  chartGoal: { position: 'absolute', left: 0, right: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: colors.gold, opacity: 0.6 },
+  chartGoal: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.gold,
+    opacity: 0.6,
+  },
   legend: { color: colors.textDim, fontSize: 12, marginTop: 10 },
 });

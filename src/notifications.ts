@@ -1,9 +1,7 @@
-import Constants from 'expo-constants';
-import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
-const REMINDER_TAG = 'ascend-daily-reminder';
+const REMINDER_TAG = 'duolvl-daily-reminder';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -14,7 +12,11 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function ensurePermission(): Promise<boolean> {
+/** The app (Android/iPhone build) schedules its own daily reminder; the web version uses ntfy instead. */
+export const localReminders = true;
+export const needsHomeScreenInstall = () => false;
+
+async function ensurePermission(): Promise<boolean> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('quest', {
       name: 'Daily Quest',
@@ -29,7 +31,7 @@ export async function ensurePermission(): Promise<boolean> {
   return asked.granted;
 }
 
-/** Replace the daily reminder with one at the chosen time. Works fully on the phone, no server needed. */
+/** Replace the daily reminder with one at the chosen time. Runs entirely on the phone. */
 export async function scheduleDailyReminder(hour: number, minute: number) {
   const ok = await ensurePermission();
   if (!ok) return false;
@@ -54,30 +56,3 @@ export async function scheduleDailyReminder(hour: number, minute: number) {
   });
   return true;
 }
-
-/**
- * The Expo push token lets the other phone alert this one.
- * It needs an EAS project id (free Expo account) and a real device; otherwise we return null
- * and the app still works, showing the rival's progress when it syncs.
- */
-export async function getPushToken(): Promise<string | null> {
-  try {
-    if (!Device.isDevice) return null;
-    const projectId =
-      (Constants.expoConfig?.extra as any)?.eas?.projectId ?? (Constants as any).easConfig?.projectId;
-    if (!projectId) return null;
-    const ok = await ensurePermission();
-    if (!ok) return null;
-    const token = await Notifications.getExpoPushTokenAsync({ projectId });
-    return token.data;
-  } catch {
-    return null;
-  }
-}
-
-export type AlertStatus = 'native' | 'unsupported' | 'needs-install' | 'off' | 'on' | 'blocked';
-
-// Web Push is only used by the web version (see notifications.web.ts).
-export const alertStatus = (): AlertStatus => 'native';
-export const enableWebPush = async (): Promise<object | null> => null;
-export const getWebPushSubscription = async (_create = false): Promise<object | null> => null;

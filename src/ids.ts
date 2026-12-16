@@ -11,10 +11,23 @@ export function uuid(): string {
   return s;
 }
 
-// Group codes avoid look-alike characters (0/O, 1/I/L).
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alikes (0/O, 1/I/L)
+export const CODE_LENGTH = 10;
+
+// The party code doubles as the password for the party's relay topics,
+// so it is long enough that nobody can guess it (31^10 ≈ 800 trillion).
 export function groupCode(): string {
-  const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   let s = '';
-  for (let i = 0; i < 6; i++) s += a[(Math.random() * a.length) | 0];
+  for (let i = 0; i < CODE_LENGTH; i++) s += CODE_ALPHABET[(Math.random() * CODE_ALPHABET.length) | 0];
   return s;
 }
+
+/** Accepts "k7qx2-mpa9r", spaces, etc. Returns the clean code or null. */
+export function normalizeCode(input: string): string | null {
+  const s = input.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (s.length !== CODE_LENGTH) return null;
+  for (const c of s) if (!CODE_ALPHABET.includes(c)) return null;
+  return s;
+}
+
+export const prettyCode = (c: string) => `${c.slice(0, 5)}-${c.slice(5)}`;
