@@ -7,17 +7,28 @@
     <meta name="theme-color" content="#05070D" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Duo Leveling" />
     <link rel="manifest" href="manifest.json" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <style id="expo-reset">
-      /* Fill the whole screen, including behind the iPhone status bar and home indicator.
-         The app itself pads its content with the safe-area insets. position:fixed avoids an
-         iOS Home Screen bug where height:100% stops short of the bottom of the screen. */
+      /* Fill the whole screen. The status bar is opaque ("black"): with the translucent style,
+         iOS 26 Home Screen apps start one status bar short and leave a strip at the bottom
+         (WebKit bug 301108). The root is pinned to all four edges and pads itself for the
+         rounded corners and home indicator. */
       html, body { margin: 0; padding: 0; height: 100%; background: #05070D; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+      @media (display-mode: standalone) {
+        html, body { height: 100vh; }
+        html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+      }
       body { overflow: hidden; }
-      #root { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; background: #05070D; }
+      #root {
+        position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+        display: flex; flex-direction: column; background: #0A1020; /* matches the tab bar, which sits on the bottom padding */
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
     </style>
   </head>
   <body>
