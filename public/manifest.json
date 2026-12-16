@@ -1,9 +1,11 @@
 {
   "name": "Duo Leveling",
   "short_name": "Duo Leveling",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone"],
   "orientation": "portrait",
   "background_color": "#05070D",
   "theme_color": "#05070D",
