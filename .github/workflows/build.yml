@@ -20,9 +20,6 @@ concurrency:
 jobs:
   web:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,11 +35,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
-          name: github-pages-${{ github.run_attempt }} # unique per attempt so re-runs work
+
+  # Separate job: GitHub sometimes needs a moment before an uploaded artifact is visible,
+  # and if this fails it can be re-run on its own.
+  pages:
+    needs: web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - run: sleep 20
       - id: deploy
         uses: actions/deploy-pages@v4
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}
 
   android:
     runs-on: ubuntu-latest
