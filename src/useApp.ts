@@ -4,7 +4,7 @@ import * as backend from './backend';
 import { syncEnabled } from './config';
 import { groupCode as newGroupCode, uuid } from './ids';
 import { dayKey, isCleared, statsFor, totalsByDay } from './logic';
-import { alertRivals, getPushToken, scheduleDailyReminder } from './notifications';
+import { alertStatus, AlertStatus, enableWebPush, getPushToken, getWebPushSubscription, scheduleDailyReminder } from './notifications';
 import * as store from './storage';
 import { AbExercise, GroupState, LogEntry, Profile } from './types';
 
@@ -26,13 +26,13 @@ export function useApp() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [news, setNews] = useState<string | null>(null);
   const [pushReady, setPushReady] = useState(false);
+  const [alerts, setAlerts] = useState<AlertStatus>(alertStatus());
 
   // Refs keep the latest values for async work that outlives a render.
   const logsRef = useRef<LogEntry[]>([]);
   const profileRef = useRef<Profile | null>(null);
   const groupRef = useRef<GroupState>(store.emptyGroup);
   const tokenRef = useRef<string | null>(null);
-  const syncingRef = useRef(false);
 
   const commitLogs = useCallback((next: LogEntry[]) => {
     logsRef.current = next;
@@ -52,17 +52,16 @@ export function useApp() {
     store.saveGroup(g);
   }, []);
 
-  const sync = useCallback(async () => {
+  const syncOnce = useCallback(async () => {
     const p = profileRef.current;
-    if (!p?.groupCode || !syncEnabled() || syncingRef.current) return;
-    syncingRef.current = true;
+    if (!p?.groupCode || !syncEnabled()) return;
     setSyncing(true);
     try {
-      if (!tokenRef.current) {
-        tokenRef.current = await getPushToken();
-        setPushReady(!!tokenRef.current);
-      }
-      await backend.upsertPlayer(p, tokenRef.current);
+      if (!tokenRef.current) tokenRef.current = await getPushToken();
+      const webPush = await getWebPushSubscription();
+      setPushReady(!!tokenRef.current || !!webPush);
+      setAlerts(alertStatus());
+      await backend.upsertPlayer(p, tokenRef.current, webPush);
 
       const deletes = await store.loadPendingDeletes();
       if (deletes.length) {
@@ -95,10 +94,30 @@ export function useApp() {
     } catch (e: any) {
       setSyncError(e?.name === 'AbortError' ? 'No connection' : String(e?.message ?? e));
     } finally {
-      syncingRef.current = false;
       setSyncing(false);
     }
   }, [commitGroup, commitLogs]);
+
+  // One sync at a time; a request made during a sync runs again right after it,
+  // so the returned promise always covers everything logged before the call.
+  const syncPromise = useRef<Promise<void> | null>(null);
+  const syncAgain = useRef(false);
+  const sync = useCallback((): Promise<void> => {
+    if (syncPromise.current) {
+      syncAgain.current = true;
+      return syncPromise.current;
+    }
+    const run = async () => {
+      do {
+        syncAgain.current = false;
+        await syncOnce();
+      } while (syncAgain.current);
+    };
+    syncPromise.current = run().finally(() => {
+      syncPromise.current = null;
+    });
+    return syncPromise.current;
+  }, [syncOnce]);
 
   // Load saved data once.
   useEffect(() => {
@@ -205,15 +224,13 @@ export function useApp() {
       commitLogs([...logsRef.current, entry]);
       const after = statsFor(logsRef.current, p.id);
       const clearedNow = !isCleared(before.today) && isCleared(after.today);
-      if (clearedNow) {
-        alertRivals(
-          groupRef.current.players,
-          p.id,
-          `[SYSTEM] ${p.name} cleared the Daily Quest`,
-          `${after.today.pushups} pushups and ${after.today.abs} ${p.abExercise.toLowerCase()}. Streak: ${after.streak}. Your move.`,
-        );
+      if (clearedNow && p.groupCode) {
+        // Upload first so the server can confirm the quest is cleared, then alert the party.
+        const code = p.groupCode;
+        sync().then(() => backend.notifyCleared(code, p.id));
+      } else {
+        sync();
       }
-      sync();
       return { clearedNow, levelBefore: before.level, levelAfter: after.level, streak: after.streak };
     },
     [commitLogs, sync],
@@ -231,6 +248,16 @@ export function useApp() {
     }
     sync();
   }, [commitLogs, sync]);
+
+  /** Web only: turn on notifications (needs a tap on iPhone). */
+  const enableAlerts = useCallback(async () => {
+    const sub = await enableWebPush();
+    setAlerts(alertStatus());
+    if (sub) {
+      setPushReady(true);
+      await sync();
+    }
+  }, [sync]);
 
   const resetEverything = useCallback(async () => {
     await store.resetAll();
@@ -250,6 +277,8 @@ export function useApp() {
     syncing,
     syncError,
     pushReady,
+    alerts,
+    enableAlerts,
     news,
     clearNews: () => setNews(null),
     sync,

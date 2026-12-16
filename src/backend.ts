@@ -24,7 +24,19 @@ async function call(path: string, init: RequestInit = {}): Promise<any> {
   }
 }
 
-type PlayerRow = { id: string; name: string; group_code: string | null; ab_exercise: string; push_token: string | null };
+type PlayerRow = {
+  id: string;
+  name: string;
+  group_code: string | null;
+  ab_exercise: string;
+  push_token: string | null;
+};
+type PlayerWrite = PlayerRow & {
+  web_push: object | null;
+  reminder_hour: number;
+  reminder_minute: number;
+  tz: string;
+};
 type LogRow = { id: string; player_id: string; group_code: string; day: string; pushups: number; abs: number; logged_at: string };
 
 const toPlayer = (r: PlayerRow): Player => ({ id: r.id, name: r.name, abExercise: r.ab_exercise, pushToken: r.push_token });
@@ -43,13 +55,21 @@ export async function groupExists(code: string): Promise<boolean> {
   return Array.isArray(rows) && rows.length > 0;
 }
 
-export async function upsertPlayer(p: Profile, pushToken: string | null) {
-  const body: PlayerRow = {
+export async function upsertPlayer(p: Profile, pushToken: string | null, webPush: object | null) {
+  let tz = 'UTC';
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {}
+  const body: PlayerWrite = {
     id: p.id,
     name: p.name,
     group_code: p.groupCode,
     ab_exercise: p.abExercise,
     push_token: pushToken,
+    web_push: webPush,
+    reminder_hour: p.reminderHour,
+    reminder_minute: p.reminderMinute,
+    tz,
   };
   await call('players?on_conflict=id', {
     method: 'POST',
@@ -83,7 +103,7 @@ export async function deleteLogs(ids: string[]) {
 
 export async function fetchGroup(code: string): Promise<{ players: Player[]; logs: LogEntry[] }> {
   const c = encodeURIComponent(code);
-  const players: PlayerRow[] = await call(`players?group_code=eq.${c}&select=*`, { headers: headers() });
+  const players: PlayerRow[] = await call(`players?group_code=eq.${c}&select=id,name,group_code,ab_exercise,push_token`, { headers: headers() });
   // Page through logs: the server returns at most 1000 rows per request.
   const logs: LogEntry[] = [];
   const page = 1000;
@@ -96,4 +116,18 @@ export async function fetchGroup(code: string): Promise<{ players: Player[]; log
     if (rows.length < page) break;
   }
   return { players: players.map(toPlayer), logs };
+}
+
+/** Ask the server to alert the rest of the party (works for both app and web phones). */
+export async function notifyCleared(groupCode: string, playerId: string) {
+  if (!syncEnabled()) return;
+  try {
+    await fetch(`${SUPABASE_URL}/functions/v1/notify`, {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ type: 'cleared', group_code: groupCode, player_id: playerId }),
+    });
+  } catch {
+    // Best effort: the rival still sees the result next time their app syncs.
+  }
 }

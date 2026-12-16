@@ -108,6 +108,35 @@ function ClearedOverlay({ result, onClose }: { result: LogResult | null; onClose
   );
 }
 
+function AlertsCard({ app }: { app: AppModel }) {
+  if (app.alerts === 'needs-install')
+    return (
+      <SystemWindow title="INSTALL" accent={colors.gold}>
+        <Text style={styles.news}>Add Ascend to your Home Screen</Text>
+        <Text style={styles.questSub}>
+          In Safari tap the Share button (square with an arrow), then "Add to Home Screen". Open Ascend from the new icon
+          to get your daily reminder and rival alerts.
+        </Text>
+      </SystemWindow>
+    );
+  if (app.alerts === 'off')
+    return (
+      <SystemWindow title="NOTIFICATIONS" accent={colors.gold}>
+        <Text style={styles.questSub}>Turn on notifications for your daily reminder and rival alerts.</Text>
+        <GlowButton label="TURN ON" small color={colors.gold} onPress={app.enableAlerts} />
+      </SystemWindow>
+    );
+  if (app.alerts === 'blocked')
+    return (
+      <SystemWindow title="NOTIFICATIONS" accent={colors.danger}>
+        <Text style={styles.questSub}>
+          Notifications are blocked. On iPhone: Settings, Notifications, Ascend, then Allow Notifications.
+        </Text>
+      </SystemWindow>
+    );
+  return null;
+}
+
 export function Quest({ app }: { app: AppModel }) {
   const profile = app.profile!;
   const me = useMemo(() => statsFor(app.logs, profile.id), [app.logs, profile.id]);
@@ -152,6 +181,8 @@ export function Quest({ app }: { app: AppModel }) {
           </View>
           <RankBadge letter={me.rank.letter} size={46} />
         </View>
+
+        <AlertsCard app={app} />
 
         {app.news ? (
           <Pressable onPress={app.clearNews}>

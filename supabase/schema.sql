@@ -4,9 +4,22 @@ create table if not exists public.players (
   name text not null,
   group_code text,
   ab_exercise text not null default 'Sit-ups',
-  push_token text,
+  push_token text,          -- Expo push token (Android app)
+  web_push jsonb,           -- Web Push subscription (iPhone Home Screen app)
+  reminder_hour int not null default 18,
+  reminder_minute int not null default 0,
+  tz text not null default 'UTC',
+  last_reminded date,       -- set by the notify function
+  last_cleared_alert date,  -- set by the notify function
   updated_at timestamptz not null default now()
 );
+-- Upgrading an older setup? These lines add the new columns safely.
+alter table public.players add column if not exists web_push jsonb;
+alter table public.players add column if not exists reminder_hour int not null default 18;
+alter table public.players add column if not exists reminder_minute int not null default 0;
+alter table public.players add column if not exists tz text not null default 'UTC';
+alter table public.players add column if not exists last_reminded date;
+alter table public.players add column if not exists last_cleared_alert date;
 create index if not exists players_group_idx on public.players (group_code);
 
 create table if not exists public.logs (

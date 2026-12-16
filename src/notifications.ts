@@ -2,7 +2,6 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { Player } from './types';
 
 const REMINDER_TAG = 'ascend-daily-reminder';
 
@@ -76,17 +75,9 @@ export async function getPushToken(): Promise<string | null> {
   }
 }
 
-/** Send an alert to the other members through Expo's free push service. */
-export async function alertRivals(players: Player[], selfId: string, title: string, body: string) {
-  const to = players.filter((p) => p.id !== selfId && p.pushToken).map((p) => p.pushToken as string);
-  if (to.length === 0) return;
-  try {
-    await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(to.map((t) => ({ to: t, title, body, sound: 'default', channelId: 'quest' }))),
-    });
-  } catch {
-    // Best effort: the rival still sees the result next time their app syncs.
-  }
-}
+export type AlertStatus = 'native' | 'unsupported' | 'needs-install' | 'off' | 'on' | 'blocked';
+
+// Web Push is only used by the web version (see notifications.web.ts).
+export const alertStatus = (): AlertStatus => 'native';
+export const enableWebPush = async (): Promise<object | null> => null;
+export const getWebPushSubscription = async (_create = false): Promise<object | null> => null;
