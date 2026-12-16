@@ -20,7 +20,8 @@ import {
   daysOf,
   dayKey,
   isCleared,
-  lastNDays,
+  addDays,
+  weekStart,
   parseDay,
   statsFor,
   statsFromState,
@@ -65,24 +66,27 @@ function WeekDots({ days, color }: { days: Map<string, DayTotal>; color: string 
   const today = dayKey();
   return (
     <View style={styles.dots}>
-      {lastNDays(7).map((d) => {
-        const t = days.get(d);
-        const done = isCleared(t);
-        const partial = !!t && !done;
-        return (
-          <View key={d} style={{ alignItems: 'center' }}>
-            <View
-              style={[
-                styles.dot,
-                { borderColor: color },
-                done && { backgroundColor: color, shadowColor: color, shadowOpacity: 0.9, shadowRadius: 6 },
-                partial && { backgroundColor: 'rgba(127,147,181,0.35)' },
-              ]}
-            />
-            <Text style={[styles.dotLabel, d === today && { color }]}>{DOW[parseDay(d).getDay()]}</Text>
-          </View>
-        );
-      })}
+      {[0, 1, 2, 3, 4, 5, 6]
+        .map((i) => addDays(weekStart(today), i))
+        .map((d) => {
+          const t = days.get(d);
+          const future = d > today;
+          const done = isCleared(t);
+          const partial = !!t && !done;
+          return (
+            <View key={d} style={{ alignItems: 'center', opacity: future ? 0.35 : 1 }}>
+              <View
+                style={[
+                  styles.dot,
+                  { borderColor: color },
+                  done && { backgroundColor: color, shadowColor: color, shadowOpacity: 0.9, shadowRadius: 6 },
+                  partial && { backgroundColor: 'rgba(127,147,181,0.35)' },
+                ]}
+              />
+              <Text style={[styles.dotLabel, d === today && { color }]}>{DOW[parseDay(d).getDay()]}</Text>
+            </View>
+          );
+        })}
     </View>
   );
 }

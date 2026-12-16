@@ -5,9 +5,8 @@ import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui
 import { normalizeCode, prettyCode } from '../ids';
 import { ntfyAppLink, ntfyWebLink } from '../relay';
 import { colors, mono } from '../theme';
-import { AB_EXERCISES } from '../types';
 import { AppModel, JoinMode } from '../useApp';
-import { Chip, GroupPicker } from './Onboarding';
+import { GroupPicker } from './Onboarding';
 
 export function Settings({ app }: { app: AppModel }) {
   const p = app.profile!;
@@ -68,12 +67,6 @@ export function Settings({ app }: { app: AppModel }) {
           maxLength={20}
           style={styles.input}
         />
-        <Label style={{ marginTop: 16 }}>Ab exercise</Label>
-        <View style={styles.chips}>
-          {AB_EXERCISES.map((x) => (
-            <Chip key={x} label={x} active={p.abExercise === x} onPress={() => app.updateProfile({ abExercise: x })} />
-          ))}
-        </View>
       </SystemWindow>
 
       <SystemWindow title="PARTY" accent={colors.rival}>
@@ -160,7 +153,6 @@ const styles = StyleSheet.create({
   timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   colon: { color: colors.glow, fontSize: 24, marginHorizontal: 8 },
   input: { color: colors.text, fontSize: 18, borderBottomWidth: 1, borderColor: colors.panelEdge, paddingVertical: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   code: { color: colors.rival, fontFamily: mono, fontSize: 26, letterSpacing: 4, marginVertical: 10 },
   topic: { color: colors.text, fontFamily: mono, fontSize: 13, marginVertical: 10 },
   noteTop: { color: colors.textDim, fontSize: 13, lineHeight: 19 },
