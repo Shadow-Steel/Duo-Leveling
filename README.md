@@ -22,13 +22,13 @@ Dark "system window" look, levels, E to S ranks, streaks, and a head-to-head wit
 
 ### Android
 1. Install **ntfy** from the Play Store.
-2. Download `duo-leveling.apk` from this repository's **Releases** page (latest release) and open it.
+2. Download the app: https://github.com/Shadow-Steel/Duo-Leveling/releases/latest/download/duo-leveling.apk and open it.
    If asked, allow your browser to "install unknown apps".
 3. Open Duo Leveling, enter your name, choose **Create group**, and send the party code to your friend.
 4. On the Quest screen tap **NTFY APP** (this subscribes ntfy to your alerts), then **DONE, I'M SUBSCRIBED**.
 
 ### iPhone (iOS 16.4 or newer)
-1. Open the web link (`https://<github-user>.github.io/duo-leveling/`) in **Safari**.
+1. Open https://shadow-steel.github.io/Duo-Leveling/ in **Safari**.
 2. Tap **Share** (square with an arrow) > **Add to Home Screen**, then open **Duo Leveling from the new icon**.
 3. Enter your name, choose **Join with code**, and type your friend's party code.
 4. Install **ntfy** from the App Store, then on the Quest screen tap **NTFY APP** (or copy the topic and add it
