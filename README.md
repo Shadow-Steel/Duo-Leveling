@@ -7,8 +7,13 @@ Dark "system window" look, levels, E to S ranks, streaks, and a head-to-head wit
 ## What it does
 - **Daily reminder** at the time each person picks (change it under SYSTEM).
 - **Check-ins**: log each set on the QUEST tab. Extra reps are welcome and earn XP. You can undo a mistaken set.
+- **Forgot to check in?** Yesterday can still be logged today. It keeps your streak, and your rival sees it was logged late.
 - **Rival alerts**: when you clear the quest, your friend gets "[SYSTEM] Shadow cleared the Daily Quest".
 - **Progress**: STATUS tab shows level, rank, streak, best streak, totals, a 14-day chart and head-to-head.
+- **Season**: each calendar year from 2027 is a season. The QUEST tab shows the day number, days cleared and who is ahead.
+  Days before 1 January 2027 are the warm-up.
+- **Calendar**: every day for both players, plus a year map. Tap a day to see the reps.
+- **Perfect blocks**: a badge for clearing every day of a two-month block (STATUS tab).
 - Works offline; your stats are shared again once you're back online.
 
 ## How it works (no accounts)

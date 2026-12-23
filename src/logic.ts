@@ -1,4 +1,5 @@
 import { ABS_GOAL, PUSHUP_GOAL } from './config';
+import { clearedDaysOf, encodeSeason, seasonFor } from './season';
 import { LogEntry, PlayerState } from './types';
 
 export interface DayTotal {
@@ -46,6 +47,17 @@ export function totalsByDay(logs: LogEntry[], playerId: string): Map<string, Day
     m.set(l.day, t);
   }
   return m;
+}
+
+/** Days that count as cleared only because of reps logged the day after. */
+export function lateDays(logs: LogEntry[], playerId: string): Set<string> {
+  const onTime = totalsByDay(
+    logs.filter((l) => !l.late),
+    playerId,
+  );
+  const out = new Set<string>();
+  for (const [d, t] of totalsByDay(logs, playerId)) if (isCleared(t) && !isCleared(onTime.get(d))) out.add(d);
+  return out;
 }
 
 export const isCleared = (t?: DayTotal) => !!t && t.pushups >= PUSHUP_GOAL && t.abs >= ABS_GOAL;
@@ -201,6 +213,7 @@ export function buildState(
   const days: Record<string, [number, number]> = {};
   for (const [d, t] of all) if (d >= windowStart && d <= today) days[d] = [t.pushups, t.abs];
   const s = statsFor(logs, me.id, today);
+  const { year } = seasonFor(today);
   return {
     v: 1,
     id: me.id,
@@ -210,6 +223,8 @@ export function buildState(
     at: new Date().toISOString(),
     today,
     days,
+    late: [...lateDays(logs, me.id)].filter((d) => d >= windowStart),
+    season: { y: year, bits: encodeSeason(clearedDaysOf(all), year) },
     pre: runEndingAt(all, addDays(windowStart, -1)).n,
     tot: { p: s.totalPushups, a: s.totalAbs, c: s.clearedDays, best: s.best, xp: s.xp },
   };
