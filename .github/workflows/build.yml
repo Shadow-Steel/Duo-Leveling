@@ -1,6 +1,7 @@
 # Builds and publishes Duo Leveling on every push to main (or when run by hand from the Actions tab):
 #  - the web version (for iPhone) on GitHub Pages: https://<user>.github.io/<repo>/
-#  - the Android app as an APK on the Releases page
+#  - the same version as an update that installed Android apps download by themselves (also on Pages)
+#  - the Android app as an APK on the Releases page, for new installs and native changes
 name: Build and publish
 
 on:
@@ -17,6 +18,9 @@ concurrency:
   group: build
   cancel-in-progress: true
 
+env:
+  EXPO_PUBLIC_BUILD: ${{ github.run_number }}
+
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -31,6 +35,10 @@ jobs:
         run: npx expo export --platform web --output-dir dist
         env:
           EXPO_BASE_URL: /${{ github.event.repository.name }}
+      - name: Export the Android update
+        run: |
+          npx expo export --platform android --output-dir dist-android
+          node scripts/make-update.mjs dist-android dist/updates
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -69,12 +77,16 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
       - name: Rename
-        run: cp android/app/build/outputs/apk/release/app-release.apk duo-leveling.apk
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk duo-leveling.apk
+          npx expo config --json --type public | jq '{runtime: .runtimeVersion}' > runtime.json
       - name: Publish as the latest release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Duo Leveling (build ${{ github.run_number }})
-          body: Install duo-leveling.apk on Android. Updates install over the old version and keep your progress.
+          body: Install duo-leveling.apk on Android. After that the app updates itself. Installing over an old version keeps your progress.
           make_latest: true
-          files: duo-leveling.apk
+          files: |
+            duo-leveling.apk
+            runtime.json

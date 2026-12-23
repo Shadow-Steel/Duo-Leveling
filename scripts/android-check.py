@@ -1,0 +1,169 @@
+"""Runs in the Check workflow against an Android emulator: install, update over the air, play through a day."""
+import functools
+import http.server
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
+from xml.etree import ElementTree
+
+APP = 'com.duoleveling.app'
+SCREENS = Path('screens')
+SCREENS.mkdir(exist_ok=True)
+
+
+def adb(*args, **kw):
+    return subprocess.run(['adb', *args], check=True, capture_output=True, **kw).stdout
+
+
+def shot(name):
+    (SCREENS / f'{name}.png').write_bytes(adb('exec-out', 'screencap', '-p'))
+
+
+def dump():
+    """The texts on screen with the middle of each."""
+    for _ in range(8):
+        try:
+            adb('shell', 'rm', '-f', '/sdcard/ui.xml')  # a failed dump would leave the old one
+            adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
+            xml = adb('exec-out', 'cat', '/sdcard/ui.xml').decode()
+            xml = xml[xml.index('<?xml') :]
+            break
+        except (subprocess.CalledProcessError, ValueError):
+            time.sleep(1)  # a moving screen can't be read
+    else:
+        return []
+    out = []
+    for node in ElementTree.fromstring(xml).iter('node'):
+        text = node.get('text') or node.get('content-desc') or node.get('hint')
+        box = list(map(int, re.findall(r'-?\d+', node.get('bounds', ''))))
+        if text and len(box) == 4:
+            out.append((text, (box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
+    return out
+
+
+def find(text, seconds=30):
+    end = time.time() + seconds
+    while time.time() < end:
+        for t, x, y in dump():
+            if text in t:
+                return x, y
+        time.sleep(1)
+    return None
+
+
+def fail(why):
+    shot('missing')
+    print(adb('shell', 'dumpsys', 'activity', 'exit-info', APP).decode(errors='replace')[:3000])
+    print(adb('logcat', '-b', 'crash', '-d').decode(errors='replace')[-9000:])
+    print(adb('logcat', '-d', '-t', '300').decode(errors='replace')[-9000:])
+    raise SystemExit(why)
+
+
+def running():
+    return subprocess.run(['adb', 'shell', 'pidof', APP], capture_output=True).stdout.strip()
+
+
+def tap(text, seconds=30):
+    for _ in range(6):
+        at = find(text, seconds)
+        if at:
+            adb('shell', 'input', 'tap', *map(str, at))
+            return
+        adb('shell', 'input', 'swipe', '500', '1700', '500', '700')
+        seconds = 3
+    fail(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
+
+
+def expect(text, seconds=60):
+    if not find(text, seconds):
+        fail(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
+
+
+def launch():
+    adb('shell', 'am', 'force-stop', APP)
+    adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1')
+
+
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory='updates')
+threading.Thread(target=http.server.ThreadingHTTPServer(('', 8123), handler).serve_forever, daemon=True).start()
+
+adb('install', 'android/app/build/outputs/apk/release/app-release.apk')
+adb('shell', 'pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')
+launch()
+expect('You have been selected.', 120)
+shot('1-installed')
+time.sleep(20)  # the update downloads in the background
+launch()
+expect('Updated by itself.')
+shot('2-updated')
+print('The app updated itself.')
+
+# Play a day, to see the animations and the pace coach on real Android.
+tap('Name your rival')
+adb('shell', 'input', 'text', 'Tester')
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+tap('Solo', 5)
+tap('Accept the quest', 5)
+expect('Daily quest')
+time.sleep(4)
+shot('3-quest')
+# Scroll the drawings in and out of view and switch tabs, the hardest part for web views.
+pid = running()
+for i in range(20):
+    adb('shell', 'input', 'swipe', '500', '1700', '500', '500', '150')
+    adb('shell', 'input', 'swipe', '500', '700', '500', '1900', '150')
+    if i % 4 == 3:
+        adb('shell', 'input', 'tap', '970', '2240')  # System
+        time.sleep(0.6)
+        adb('shell', 'input', 'tap', '108', '2240')  # Quest
+        time.sleep(0.6)
+    if running() != pid:
+        fail(f'The app closed after {i + 1} rounds of scrolling')
+# Fresh starts, reading the screen while the drawings load and scroll.
+for i in range(12):
+    adb('shell', 'am', 'force-stop', APP)
+    adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1')
+    expect('Daily quest')
+    pid = running()
+    for _ in range(3):
+        dump()
+        adb('shell', 'input', 'swipe', '500', '1700', '500', '700')
+    time.sleep(1)
+    if not pid or running() != pid:
+        fail(f'The app closed on fresh start {i + 1}')
+tap('Start quest')
+time.sleep(14)
+shot('4-coach')
+tap("I've stopped")
+expect('How many did you do?')
+for _ in range(20):
+    tap('One more')
+tap('Save set')
+time.sleep(3)
+shot('5-rest')
+adb('shell', 'input', 'tap', '540', '2155')  # Skip rest; a screen with a running clock is slow to read
+time.sleep(8)
+tap("I've stopped")
+expect('How many did you do?')
+for _ in range(30):
+    tap('One more')
+tap('Save set')
+time.sleep(1)
+shot('6-impact')
+expect('Quest cleared')
+shot('7-cleared')
+for i in range(6):
+    if not find('Continue', 6):
+        break
+    tap('Continue')
+    time.sleep(3.5)
+    shot(f'8-celebration-{i + 1}')
+expect('Train more')
+time.sleep(2)
+shot('9-done')
+tap('Status')
+time.sleep(3)
+shot('10-status')
+print('Played a full day.')
