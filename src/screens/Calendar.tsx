@@ -8,7 +8,7 @@ import { colors, display } from '../theme';
 import { SharedExtra } from '../types';
 import { AppModel } from '../useApp';
 
-const DOW = ['M', 't', 'w', 't', 'f', 's', 's'];
+const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MONTHS = [
   'January',
   'February',

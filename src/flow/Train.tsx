@@ -200,7 +200,7 @@ function SetScreen({
       speak(String(left));
       later(() => count(left - 1), 1000);
     };
-    count(COUNTDOWN);
+    later(() => count(COUNTDOWN), 900); // let "Get ready" finish
     return clear;
   }, [goal, later, clear]);
 
