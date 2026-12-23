@@ -1,33 +1,54 @@
-"""Record the coach's words into src/flow/voice.clips.ts. Only needed when the words change.
+"""Record the coach's words into src/flow/voice.clips.ts. Only needed when the words or the voice change.
 
-Needs `apt install libttspico-utils ffmpeg`. SVOX Pico is free software (Apache 2.0).
+Uses Kokoro 82M, a free voice model (Apache 2.0): `pip install onnxruntime numpy`, plus ffmpeg.
+    python scripts/make-voice.py kokoro.onnx config.json voices/af_heart.bin
 """
 import base64
-import concurrent.futures
+import json
 import pathlib
 import subprocess
-import tempfile
+import sys
+
+import numpy as np
+import onnxruntime
 
 OUT = pathlib.Path(__file__).parent.parent / 'src/flow/voice.clips.ts'
-WORDS = {'get ready': 'Get ready!', 'down': 'Down.', 'up': 'Up!', '100': 'One hundred.'}
-WORDS |= {str(n): f'{n}.' for n in range(1, 100)}
-# No silence before the word, an even and loud level, no silence after it.
-TRIM = 'silenceremove=start_periods=1:start_threshold=-42dB'
-FILTER = f'{TRIM},areverse,{TRIM},areverse,acompressor=threshold=-20dB:ratio=4:attack=2:makeup=4,alimiter=limit=0.95,'
-FILTER += 'apad=pad_dur=0.03'
+# Kokoro reads sounds, not spelling.
+WORDS = {
+    'get ready': 'ɡɛt ɹˈɛdi.',
+    'down': 'dˈWn.',
+    'up': 'ˈʌp.',
+    '5': 'fˈIv.',
+    '4': 'fˈɔɹ.',
+    '3': 'θɹˈi.',
+    '2': 'tˈu.',
+    '1': 'wˈʌn.',
+}
+RATE = 24000
+
+model, config, voice = sys.argv[1:]
+session = onnxruntime.InferenceSession(model, providers=['CPUExecutionProvider'])
+vocab = json.loads(pathlib.Path(config).read_text())['vocab']
+styles = np.fromfile(voice, np.float32).reshape(-1, 1, 256)
 
 
-def record(word):
-    with tempfile.TemporaryDirectory() as tmp:
-        wav, ogg = f'{tmp}/a.wav', f'{tmp}/a.ogg'
-        text = f'<speed level="105"><volume level="140">{WORDS[word]}</volume></speed>'
-        subprocess.run(['pico2wave', '-l', 'en-US', '-w', wav, text], check=True)
-        cmd = ['ffmpeg', '-v', 'error', '-i', wav, '-af', FILTER, '-c:a', 'libopus', '-b:a', '24k', ogg]
-        subprocess.run(cmd, check=True)
-        return word, base64.b64encode(pathlib.Path(ogg).read_bytes()).decode()
+def record(sounds):
+    ids = [vocab[c] for c in sounds]
+    inputs = {'input_ids': np.array([[0, *ids, 0]]), 'style': styles[len(ids)], 'speed': np.ones(1, np.float32)}
+    sound = session.run(None, inputs)[0].reshape(-1)
+    # Start right at the word: silence before it would make the coach late.
+    loud = np.where(np.abs(sound) > 0.02 * np.abs(sound).max())[0]
+    sound = sound[max(0, loud[0] - 120) : loud[-1] + 900]
+    sound = sound / np.abs(sound).max() * 0.95
+    fade = np.linspace(1, 0, 400)
+    sound[-400:] *= fade
+    cmd = f'ffmpeg -v error -f f32le -ar {RATE} -ac 1 -i - -af acompressor=threshold=-18dB:ratio=3:attack=3:makeup=2'
+    cmd += ',alimiter=limit=0.95 -c:a libopus -b:a 40k -f ogg -'
+    out = subprocess.run(cmd.split(), input=sound.astype('<f4').tobytes(), capture_output=True, check=True)
+    return base64.b64encode(out.stdout).decode()
 
 
-with concurrent.futures.ThreadPoolExecutor(4) as pool:
-    clips = list(pool.map(record, WORDS))
-lines = ''.join(f"  '{word}': '{data}',\n" for word, data in clips)
-OUT.write_text(f'// Made by scripts/make-voice.py\n/* prettier-ignore */\nexport const CLIPS: Record<string, string> = {{\n{lines}}};\n')
+lines = ''.join(f"  '{word}': '{record(sounds)}',\n" for word, sounds in WORDS.items())
+OUT.write_text(
+    f'// Made by scripts/make-voice.py\n/* prettier-ignore */\nexport const CLIPS: Record<string, string> = {{\n{lines}}};\n'
+)

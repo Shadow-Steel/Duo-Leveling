@@ -3,8 +3,8 @@ import { Platform } from 'react-native';
 
 /** Plays recorded words at once. The Android one is in VoicePlayer.tsx; the web has none. */
 export interface Player {
-  /** False when a word was never recorded. */
-  play(words: string[]): boolean;
+  /** False when these words were never recorded. */
+  play(text: string): boolean;
   stop(): void;
   /** Let go of the phone's sound output. */
   close(): void;
@@ -18,20 +18,13 @@ export const setPlayer = (p: Player | null) => {
 // Safari can swallow the next words after a needless stop.
 const busy = () => Platform.OS !== 'web' || window.speechSynthesis.speaking || window.speechSynthesis.pending;
 
-/** "up, 107" is three recordings: up, 100, 7. */
-const words = (text: string) =>
-  text
-    .toLowerCase()
-    .split(', ')
-    .flatMap((w) => (Number(w) > 100 && Number(w) < 200 ? ['100', String(Number(w) - 100)] : [w]));
-
 /**
  * Say something now, cutting off whatever was being said.
  * Android's own voice can take over a second to start, longer than the time between two words,
  * so there it is only the backup for the recorded one.
  */
 export function say(text: string) {
-  if (player?.play(words(text))) return;
+  if (player?.play(text.toLowerCase())) return;
   try {
     if (busy()) Speech.stop();
     Speech.speak(text, { language: Platform.OS === 'web' ? 'en-US' : 'en', rate: 1.15 });

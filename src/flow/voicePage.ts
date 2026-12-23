@@ -4,7 +4,7 @@ import { CLIPS } from './voice.clips';
 export const VOICE_HTML = `<!doctype html><html><body><script>
 const clips = ${JSON.stringify(CLIPS)};
 const post = (m) => window.ReactNativeWebView.postMessage(m);
-let ctx = null, buffers = {}, playing = [], order = 0;
+let ctx = null, buffers = {}, playing = null, order = 0;
 const open = () => {
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -17,7 +17,7 @@ const open = () => {
   return ctx.resume();
 };
 window.voice = {
-  async play(words) {
+  async play(text) {
     voice.stop();
     const mine = order;
     // A phone that refuses to play leaves resume() hanging.
@@ -25,19 +25,15 @@ window.voice = {
     await open();
     clearTimeout(slow);
     if (mine !== order || !ctx) return;
-    let at = ctx.currentTime;
-    for (const w of words) {
-      const s = ctx.createBufferSource();
-      s.buffer = buffers[w];
-      s.connect(ctx.destination);
-      s.start(at);
-      at += s.buffer.duration;
-      playing.push(s);
-    }
+    playing = ctx.createBufferSource();
+    playing.buffer = buffers[text];
+    playing.connect(ctx.destination);
+    playing.start();
   },
   stop() {
     order++;
-    playing.splice(0).forEach((s) => s.stop());
+    if (playing) playing.stop();
+    playing = null;
   },
   close() {
     voice.stop();
