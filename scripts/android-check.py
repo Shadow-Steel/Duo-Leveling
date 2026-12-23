@@ -136,10 +136,12 @@ for i in range(12):
 tap('Start quest')
 time.sleep(12)
 # The coach must be playing its recorded words, not falling back to the phone's own voice.
-uid = re.search(rb'userId=(\d+)', adb('shell', 'dumpsys', 'package', APP)).group(1).decode()
-players = [p for p in adb('shell', 'dumpsys', 'audio').decode(errors='replace').splitlines() if f'u/pid:{uid}/' in p]
+uid = re.search(rf'{APP} uid:(\d+)', adb('shell', 'pm', 'list', 'packages', '-U', APP).decode()).group(1)
+audio = adb('shell', 'dumpsys', 'audio').decode(errors='replace').splitlines()
+players = [p for p in audio if f'u/pid:{uid}/' in p]
 print('Sound:', *players[-3:], sep='\n')
 if not any('state:started' in p for p in players):
+    print('All players:', *[p for p in audio if 'u/pid:' in p], sep='\n')
     fail('The coach is silent')
 if b'Recorded voice failed' in adb('logcat', '-d'):
     fail('The recorded voice failed')
@@ -151,7 +153,7 @@ for _ in range(20):
 tap('Save set')
 time.sleep(3)
 shot('5-rest')
-adb('shell', 'input', 'tap', '540', '2155')  # Skip rest; a screen with a running clock is slow to read
+adb('shell', 'input', 'tap', '540', '2125')  # Skip rest; a screen with a running clock is slow to read
 time.sleep(8)
 tap("I've stopped")
 expect('How many did you do?')
