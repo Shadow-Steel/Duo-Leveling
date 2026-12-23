@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Bar, Label, SystemWindow } from '../components/ui';
 import { daysOf, lastNDays, parseDay, statsFor, statsFromState, Stats, totalsByDay, weekTotals } from '../logic';
+import { Block, blocksFor, clearedDaysOf, clearedFromState, seasonFor } from '../season';
 import { colors, mono, rankColors } from '../theme';
 import { AppModel } from '../useApp';
 import { RankBadge } from './Quest';
@@ -107,15 +108,56 @@ function Sheet({ name, s, color }: { name: string; s: Stats; color: string }) {
   );
 }
 
+const BLOCK_STATE = {
+  complete: { mark: '◆', note: 'PERFECT', color: colors.gold },
+  live: { mark: '◈', note: 'LIVE', color: colors.glow },
+  missed: { mark: '◇', note: 'MISSED', color: colors.textDim },
+  upcoming: { mark: '◇', note: 'LOCKED', color: colors.textDim },
+};
+
+/** Badges for clearing every single day of a two-month block. They sit beside XP ranks and never lower them. */
+function Blocks({ mine, rival, year }: { mine: Block[]; rival?: { name: string; blocks: Block[] }; year: number }) {
+  const earned = (b: Block[]) => b.filter((x) => x.state === 'complete').length;
+  return (
+    <SystemWindow title="PERFECT BLOCKS" accent={colors.gold}>
+      <Text style={styles.blockIntro}>Clear every day of a two-month block in {year} to earn its badge.</Text>
+      <View style={styles.grid}>
+        {mine.map((b) => {
+          const st = BLOCK_STATE[b.state];
+          return (
+            <View key={b.label} style={[styles.block, b.state === 'upcoming' && { opacity: 0.5 }]}>
+              <Text style={[styles.blockMark, { color: st.color }]}>{st.mark}</Text>
+              <Text style={styles.blockLabel}>{b.label}</Text>
+              <Text style={styles.blockCount}>
+                {b.cleared}/{b.length}
+              </Text>
+              <Text style={[styles.blockNote, { color: st.color }]}>{st.note}</Text>
+            </View>
+          );
+        })}
+      </View>
+      <Text style={styles.legend}>
+        You: {earned(mine)} of 6{rival ? ` · ${rival.name}: ${earned(rival.blocks)} of 6` : ''}
+      </Text>
+    </SystemWindow>
+  );
+}
+
 export function Status({ app }: { app: AppModel }) {
   const profile = app.profile!;
-  const me = useMemo(() => statsFor(app.logs, profile.id), [app.logs, profile.id]);
+  const { today } = app;
+  const me = useMemo(() => statsFor(app.logs, profile.id, today), [app.logs, profile.id, today]);
   const rival = app.group.players[0];
-  const them = useMemo(() => (rival ? statsFromState(rival) : null), [rival]);
+  const them = useMemo(() => (rival ? statsFromState(rival, today) : null), [rival, today]);
   const myDays = useMemo(() => totalsByDay(app.logs, profile.id), [app.logs, profile.id]);
   const theirDays = useMemo(() => (rival ? daysOf(rival) : null), [rival]);
-  const myWeek = weekTotals(myDays);
-  const theirWeek = theirDays ? weekTotals(theirDays) : null;
+  const myWeek = weekTotals(myDays, today);
+  const theirWeek = theirDays ? weekTotals(theirDays, today) : null;
+  const myBlocks = useMemo(() => blocksFor(clearedDaysOf(myDays), today), [myDays, today]);
+  const theirBlocks = useMemo(
+    () => (rival ? { name: rival.name, blocks: blocksFor(clearedFromState(rival), today) } : undefined),
+    [rival, today],
+  );
 
   return (
     <ScrollView
@@ -140,6 +182,8 @@ export function Status({ app }: { app: AppModel }) {
           <H2HRow label="Days cleared" a={me.clearedDays} b={them.clearedDays} />
         </SystemWindow>
       ) : null}
+
+      <Blocks mine={myBlocks} rival={theirBlocks} year={seasonFor(today).year} />
 
       <SystemWindow title="LAST 14 DAYS">
         <Chart
@@ -188,5 +232,11 @@ const styles = StyleSheet.create({
     borderColor: colors.gold,
     opacity: 0.6,
   },
+  blockIntro: { color: colors.textDim, fontSize: 13, textAlign: 'center' },
+  block: { width: '33.33%', alignItems: 'center', paddingVertical: 8 },
+  blockMark: { fontSize: 26 },
+  blockLabel: { color: colors.text, fontFamily: mono, fontSize: 12, marginTop: 2 },
+  blockCount: { color: colors.textDim, fontFamily: mono, fontSize: 12, marginTop: 2 },
+  blockNote: { fontFamily: mono, fontSize: 10, letterSpacing: 1, marginTop: 2 },
   legend: { color: colors.textDim, fontSize: 12, marginTop: 10 },
 });

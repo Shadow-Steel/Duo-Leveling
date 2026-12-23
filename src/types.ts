@@ -28,6 +28,7 @@ export interface LogEntry {
   pushups: number;
   abs: number;
   at: string; // ISO timestamp
+  late?: boolean; // logged the day after
 }
 
 /**
@@ -44,6 +45,8 @@ export interface PlayerState {
   today: string; // the publisher's local date when published
   days: Record<string, [number, number]>; // recent days: [pushups, abs]
   pre: number; // cleared-day run that ends just before the oldest day in `days`
+  late?: string[]; // recent days that were only cleared by logging late
+  season?: { y: number; bits: string }; // every cleared day of season `y` (see season.ts)
   tot: { p: number; a: number; c: number; best: number; xp: number };
 }
 

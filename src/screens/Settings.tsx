@@ -1,7 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import React, { useState } from 'react';
-import { Alert, Linking, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui';
+import { confirmDestructive } from '../confirm';
 import { normalizeCode, prettyCode } from '../ids';
 import { ntfyAppLink, ntfyWebLink } from '../relay';
 import { colors, mono } from '../theme';
@@ -33,10 +34,12 @@ export function Settings({ app }: { app: AppModel }) {
   };
 
   const confirmReset = () =>
-    Alert.alert('Erase everything?', 'This deletes your progress on this phone and starts over. It cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Erase', style: 'destructive', onPress: app.resetEverything },
-    ]);
+    confirmDestructive(
+      'Erase everything?',
+      'This deletes your progress on this phone and starts over. It cannot be undone.',
+      'Erase',
+      app.resetEverything,
+    );
 
   return (
     <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">

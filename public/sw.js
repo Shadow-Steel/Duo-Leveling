@@ -1,0 +1,67 @@
+// Keeps a copy of the app on the phone so it opens without a signal.
+// Pages: try the network first (so updates arrive), fall back to the saved copy.
+// Bundles and images: their names change with every build, so the saved copy is used first.
+const CACHE = 'duo-leveling-v1';
+const SHELL = './';
+const SLOW_MS = 4000;
+
+const bundlesIn = (html) =>
+  [...html.matchAll(/(?:src|href)="([^"]*\/_expo\/[^"]+)"/g)].map((m) => new URL(m[1], self.registration.scope).href);
+
+// Save the page only once everything it needs is saved too, so the copy always works.
+async function saveShell(response) {
+  const cache = await caches.open(CACHE);
+  const bundles = bundlesIn(await response.clone().text());
+  await Promise.all(bundles.map(async (url) => (await cache.match(url)) || cache.add(url)));
+  await cache.put(SHELL, response);
+  for (const req of await cache.keys())
+    if (req.url.includes('/_expo/static/js/') && !bundles.includes(req.url)) await cache.delete(req);
+}
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(
+    fetch(SHELL, { cache: 'no-cache' })
+      .then((r) => (r.ok ? saveShell(r) : Promise.reject(new Error(`Status ${r.status}`))))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k.startsWith('duo-leveling-') && k !== CACHE).map((k) => caches.delete(k))),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+async function page(e) {
+  const saved = await caches.match(SHELL);
+  const network = fetch(e.request).then((r) => {
+    if (r.ok) e.waitUntil(saveShell(r.clone()).catch(() => {}));
+    return r;
+  });
+  if (!saved) return network;
+  const slow = new Promise((resolve) => setTimeout(() => resolve(saved), SLOW_MS));
+  return Promise.race([network.then((r) => (r.ok ? r : saved)).catch(() => saved), slow]);
+}
+
+async function asset(e) {
+  const saved = await caches.match(e.request);
+  if (saved) return saved;
+  const r = await fetch(e.request);
+  if (r.ok) {
+    const copy = r.clone();
+    e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy)));
+  }
+  return r;
+}
+
+self.addEventListener('fetch', (e) => {
+  // Only this app's own files. Sync and alerts go to ntfy and must never be cached.
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
+  if (e.request.mode === 'navigate') e.respondWith(page(e));
+  else if (e.request.url.includes('/_expo/')) e.respondWith(asset(e));
+});
