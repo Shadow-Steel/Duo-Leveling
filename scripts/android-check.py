@@ -53,6 +53,18 @@ def find(text, seconds=30):
     return None
 
 
+def fail(why):
+    shot('missing')
+    print(adb('shell', 'dumpsys', 'activity', 'exit-info', APP).decode(errors='replace')[:3000])
+    print(adb('logcat', '-b', 'crash', '-d').decode(errors='replace')[-9000:])
+    print(adb('logcat', '-d', '-t', '300').decode(errors='replace')[-9000:])
+    raise SystemExit(why)
+
+
+def running():
+    return subprocess.run(['adb', 'shell', 'pidof', APP], capture_output=True).stdout.strip()
+
+
 def tap(text, seconds=30):
     for _ in range(6):
         at = find(text, seconds)
@@ -61,15 +73,12 @@ def tap(text, seconds=30):
             return
         adb('shell', 'input', 'swipe', '500', '1700', '500', '700')
         seconds = 3
-    shot('missing')
-    raise SystemExit(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
+    fail(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
 
 
 def expect(text, seconds=60):
     if not find(text, seconds):
-        shot('missing')
-        print(adb('logcat', '-d', '-t', '400').decode(errors='replace')[-12000:])
-        raise SystemExit(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
+        fail(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
 
 
 def launch():
@@ -100,6 +109,18 @@ tap('Accept the quest', 5)
 expect('Daily quest')
 time.sleep(4)
 shot('3-quest')
+# Scroll the drawings in and out of view and switch tabs, the hardest part for web views.
+pid = running()
+for i in range(20):
+    adb('shell', 'input', 'swipe', '500', '1700', '500', '500', '150')
+    adb('shell', 'input', 'swipe', '500', '700', '500', '1900', '150')
+    if i % 4 == 3:
+        adb('shell', 'input', 'tap', '970', '2240')  # Status
+        time.sleep(0.6)
+        adb('shell', 'input', 'tap', '108', '2240')  # Quest
+        time.sleep(0.6)
+    if running() != pid:
+        fail(f'The app closed after {i + 1} rounds of scrolling')
 tap('Start quest')
 time.sleep(14)
 shot('4-coach')
