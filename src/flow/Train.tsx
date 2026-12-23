@@ -19,6 +19,15 @@ const PACE = { min: 1, max: 6, step: 0.5 };
 const REST = { min: 15, max: 600, step: 15, choices: [60, 90, 120, 180] };
 
 const clamp = (n: number, { min, max }: { min: number; max: number }) => Math.max(min, Math.min(max, n));
+/**
+ * The words for the way up. Each new word cuts off the last one, so the count is said with "up", not after it.
+ * A fast pace leaves room for one word: "up", or the count on every fifth rep.
+ */
+const upCall = (rep: number, pace: number, goal: number) => {
+  if (pace >= 2.5) return `up, ${rep}`;
+  return rep % 5 === 0 || rep === goal ? String(rep) : 'up';
+};
+
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /**
@@ -166,9 +175,10 @@ function SetScreen({
     const down = () => {
       const half = () => live.current.prefs.pace * 500;
       setCue('Down');
-      if (live.current.prefs.pace > 1.5) speak('down');
+      speak('down');
       later(() => {
         setCue('Up');
+        speak(upCall(done + 1, live.current.prefs.pace, goal));
         later(() => {
           rep();
           down();
@@ -177,12 +187,11 @@ function SetScreen({
     };
     const rep = () => {
       setShown(++done);
-      speak(String(done));
       const y = ring.current;
       if (done === goal) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         fx.current?.play('lines', [1100, 0.5, y, 150, '#ffe9a8']);
-        fx.current?.play('word', ['ドン!!', 0.5, y + 0.33, 84]);
+        fx.current?.play('word', ['ドン!!', 0.5, y - 0.27, 84]);
         live.current.quake();
       } else {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -204,7 +213,8 @@ function SetScreen({
     return clear;
   }, [goal, later, clear]);
 
-  const y = ({ k }: Size) => 262 * k;
+  // The middle of the screen, unless a short phone needs the room for the buttons.
+  const y = ({ h, k }: Size) => Math.min(h / 2, h - 172 - 158 * k);
   const scene = (s: Size): StageScene => {
     ring.current = y(s) / s.h;
     const done = Math.min(1, n / goal);
@@ -225,17 +235,21 @@ function SetScreen({
       {(s) => (
         <View style={[styles.column, { paddingTop: 36 * s.k }]}>
           <Text style={styles.title}>{title}</Text>
-          <Text style={styles.sub}>Follow the voice. No touching the phone.</Text>
+          <Text style={styles.sub}>{n >= goal ? 'Goal reached. Keep going for extra XP' : `Goal: ${goal}`}</Text>
           <Text
-            style={[styles.number, { top: y(s) - 75 * s.k, fontSize: 132 * s.k, lineHeight: 150 * s.k }]}
+            style={[styles.number, { top: y(s) - 90 * s.k, fontSize: 132 * s.k, lineHeight: 150 * s.k }]}
             accessibilityLiveRegion="none"
           >
             {shown}
           </Text>
-          <View style={[styles.under, { top: y(s) + 184 * s.k }]}>
-            <Text style={[styles.cue, { color: mode === 'push' ? colors.glow : colors.fire }]}>{cue}</Text>
-            <Text style={styles.sub}>{n >= goal ? 'Goal reached. Keep going for extra XP' : `Goal: ${goal}`}</Text>
-          </View>
+          <Text
+            style={[
+              styles.cue,
+              { top: y(s) + 58 * s.k, fontSize: 26 * s.k, color: mode === 'push' ? colors.glow : colors.fire },
+            ]}
+          >
+            {cue}
+          </Text>
           <View style={styles.bottom}>
             <Text style={styles.sub}>
               Pace: <Text style={{ color: colors.text, fontFamily: displayBold }}>{prefs.pace}</Text>{' '}
@@ -337,7 +351,7 @@ function RestScreen({
     onChoose(total);
   };
 
-  const y = ({ k }: Size) => 240 * k;
+  const y = ({ h, k }: Size) => Math.min(h / 2, h - 290 - 145 * k);
   const scene = (s: Size): StageScene => {
     ring.current = y(s) / s.h;
     return {
@@ -414,8 +428,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     ...OUTLINE,
   },
-  under: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  cue: { fontFamily: displayBold, fontSize: 24, ...OUTLINE },
+  cue: { position: 'absolute', left: 0, right: 0, textAlign: 'center', fontFamily: displayBold, ...OUTLINE },
   bottom: { marginTop: 'auto', width: '100%' },
   row: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   flex: { flex: 1, paddingHorizontal: 0 },
