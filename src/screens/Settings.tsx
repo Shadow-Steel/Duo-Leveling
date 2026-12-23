@@ -6,10 +6,39 @@ import { confirmDestructive } from '../confirm';
 import { normalizeCode, prettyCode } from '../ids';
 import { ntfyAppLink, ntfyWebLink } from '../relay';
 import { colors, mono } from '../theme';
+import type { AppUpdate } from '../updates';
 import { AppModel, JoinMode } from '../useApp';
 import { GroupPicker } from './Onboarding';
 
-export function Settings({ app }: { app: AppModel }) {
+const UPDATE_TEXT = {
+  current: 'You have the newest version. New ones arrive by themselves.',
+  checking: 'Checking for a new version...',
+  ready: 'A new version is ready.',
+  install: 'This one changes the Android part of the app, so it needs one install. Your progress stays.',
+  offline: "Couldn't check for a new version. Try again when you're online.",
+};
+
+function UpdateCard({ update }: { update: AppUpdate }) {
+  const { supported, state, check, apply } = update;
+  if (!supported) return null;
+  const waiting = state === 'ready' || state === 'install';
+  return (
+    <SystemWindow title="UPDATES" accent={waiting ? colors.success : colors.glow}>
+      <Text style={styles.noteTop}>{UPDATE_TEXT[state]}</Text>
+      <GlowButton
+        label={state === 'ready' ? 'RESTART TO UPDATE' : state === 'install' ? 'DOWNLOAD' : 'CHECK NOW'}
+        small
+        outline={!waiting}
+        color={waiting ? colors.success : colors.glow}
+        disabled={state === 'checking'}
+        onPress={waiting ? apply : check}
+        style={{ marginTop: 12 }}
+      />
+    </SystemWindow>
+  );
+}
+
+export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) {
   const p = app.profile!;
   const [name, setName] = useState(p.name);
   const [hour, setHour] = useState(p.reminderHour);
@@ -143,9 +172,12 @@ export function Settings({ app }: { app: AppModel }) {
         </SystemWindow>
       ) : null}
 
+      <UpdateCard update={update} />
+
       <GlowButton label="ERASE ALL DATA" small outline color={colors.danger} onPress={confirmReset} />
       <Text style={[styles.note, { textAlign: 'center', marginTop: 16 }]}>
         Duo Leveling · no account. Your history lives on this phone; your party sees your stats.
+        {process.env.EXPO_PUBLIC_BUILD ? ` Build ${process.env.EXPO_PUBLIC_BUILD}.` : ''}
       </Text>
     </ScrollView>
   );

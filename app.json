@@ -31,6 +31,10 @@
     ],
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "updates": {
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

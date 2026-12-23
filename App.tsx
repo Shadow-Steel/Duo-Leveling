@@ -9,6 +9,7 @@ import { Quest } from './src/screens/Quest';
 import { Settings } from './src/screens/Settings';
 import { Status } from './src/screens/Status';
 import { colors, mono } from './src/theme';
+import { useAppUpdate } from './src/updates';
 import { useApp } from './src/useApp';
 
 type Tab = 'quest' | 'journal' | 'calendar' | 'status' | 'settings';
@@ -22,6 +23,7 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
 
 export default function App() {
   const app = useApp();
+  const update = useAppUpdate();
   const [tab, setTab] = useState<Tab>('quest');
 
   let body: React.ReactNode;
@@ -30,12 +32,19 @@ export default function App() {
   else
     body = (
       <>
+        {update.state === 'ready' || update.state === 'install' ? (
+          <Pressable style={styles.update} onPress={update.apply} accessibilityRole="button">
+            <Text style={styles.updateText}>
+              {update.state === 'ready' ? 'New version ready. Tap to restart.' : 'New version. Tap to download and install.'}
+            </Text>
+          </Pressable>
+        ) : null}
         <View style={{ flex: 1 }}>
           {tab === 'quest' && <Quest app={app} />}
           {tab === 'journal' && <Journal app={app} />}
           {tab === 'calendar' && <Calendar app={app} />}
           {tab === 'status' && <Status app={app} />}
-          {tab === 'settings' && <Settings app={app} />}
+          {tab === 'settings' && <Settings app={app} update={update} />}
         </View>
         <View style={styles.tabs}>
           {TABS.map((t) => {
@@ -64,6 +73,8 @@ export default function App() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  update: { backgroundColor: colors.success, paddingVertical: 12, paddingHorizontal: 16 },
+  updateText: { color: colors.bg, fontSize: 15, fontWeight: '700', textAlign: 'center' },
   tabs: {
     flexDirection: 'row',
     borderTopWidth: 1,
