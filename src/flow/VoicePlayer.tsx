@@ -15,9 +15,9 @@ export function VoicePlayer() {
 
   const run = (js: string) => web.current?.injectJavaScript(`voice.${js};true`);
   const player = {
-    play: (words: string[]) => {
-      if (!words.every((w) => w in CLIPS)) return false;
-      run(`play(${JSON.stringify(words)})`);
+    play: (text: string) => {
+      if (!(text in CLIPS)) return false;
+      run(`play(${JSON.stringify(text)})`);
       return true;
     },
     stop: () => run('stop()'),

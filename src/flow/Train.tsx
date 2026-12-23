@@ -19,19 +19,10 @@ const PACE = { min: 1, max: 6, step: 0.5 };
 const REST = { min: 15, max: 600, step: 15, choices: [60, 90, 120, 180] };
 
 const clamp = (n: number, { min, max }: { min: number; max: number }) => Math.max(min, Math.min(max, n));
-/**
- * The words for the way up. Each new word cuts off the last one, so the count is said with "up", not after it.
- * A fast pace leaves room for one word: "up", or the count on every fifth rep.
- */
-const upCall = (rep: number, pace: number, goal: number) => {
-  if (pace >= 2.5) return `up, ${rep}`;
-  return rep % 5 === 0 || rep === goal ? String(rep) : 'up';
-};
-
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /**
- * Hands-free training. The coach counts out loud at the chosen pace, so nobody has to touch the phone mid-set.
+ * Hands-free training. The coach calls every down and up at the chosen pace, so nobody has to touch the phone mid-set.
  * It can't see the player, so the count is corrected before it is saved.
  */
 export function Train({
@@ -178,7 +169,7 @@ function SetScreen({
       speak('down');
       later(() => {
         setCue('Up');
-        speak(upCall(done + 1, live.current.prefs.pace, goal));
+        speak('up');
         later(() => {
           rep();
           down();
