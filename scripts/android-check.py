@@ -115,12 +115,24 @@ for i in range(20):
     adb('shell', 'input', 'swipe', '500', '1700', '500', '500', '150')
     adb('shell', 'input', 'swipe', '500', '700', '500', '1900', '150')
     if i % 4 == 3:
-        adb('shell', 'input', 'tap', '970', '2240')  # Status
+        adb('shell', 'input', 'tap', '970', '2240')  # System
         time.sleep(0.6)
         adb('shell', 'input', 'tap', '108', '2240')  # Quest
         time.sleep(0.6)
     if running() != pid:
         fail(f'The app closed after {i + 1} rounds of scrolling')
+# Fresh starts, reading the screen while the drawings load and scroll.
+for i in range(12):
+    adb('shell', 'am', 'force-stop', APP)
+    adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1')
+    expect('Daily quest')
+    pid = running()
+    for _ in range(3):
+        dump()
+        adb('shell', 'input', 'swipe', '500', '1700', '500', '700')
+    time.sleep(1)
+    if not pid or running() != pid:
+        fail(f'The app closed on fresh start {i + 1}')
 tap('Start quest')
 time.sleep(14)
 shot('4-coach')
