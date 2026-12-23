@@ -8,7 +8,7 @@ import { FxHandle } from '../fx/types';
 import { loadTraining, saveTraining, TrainingPrefs } from '../storage';
 import { colors, display, displayBold } from '../theme';
 import { AppModel, LogResult } from '../useApp';
-import { hush, say } from './speech';
+import { endSpeech, hush, say } from './speech';
 import { AURA, Size, Stage, StageScene, useCalm, useQuake, useTimers } from './Stage';
 
 type Mode = 'push' | 'abs';
@@ -54,7 +54,7 @@ export function Train({
     loadTraining().then(setPrefs);
     activateKeepAwakeAsync('training').catch(() => {});
     return () => {
-      hush();
+      endSpeech();
       deactivateKeepAwake('training').catch(() => {});
     };
   }, []);

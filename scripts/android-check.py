@@ -134,7 +134,15 @@ for i in range(12):
     if not pid or running() != pid:
         fail(f'The app closed on fresh start {i + 1}')
 tap('Start quest')
-time.sleep(14)
+time.sleep(12)
+# The coach must be playing its recorded words, not falling back to the phone's own voice.
+uid = re.search(rb'userId=(\d+)', adb('shell', 'dumpsys', 'package', APP)).group(1).decode()
+players = [p for p in adb('shell', 'dumpsys', 'audio').decode(errors='replace').splitlines() if f'u/pid:{uid}/' in p]
+print('Sound:', *players[-3:], sep='\n')
+if not any('state:started' in p for p in players):
+    fail('The coach is silent')
+if b'Recorded voice failed' in adb('logcat', '-d'):
+    fail('The recorded voice failed')
 shot('4-coach')
 tap("I've stopped")
 expect('How many did you do?')
