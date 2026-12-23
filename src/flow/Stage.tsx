@@ -1,5 +1,6 @@
 import React, { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Animated, Platform, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FxView } from '../fx/FxView';
 import { Aura, FxHandle, FxScene } from '../fx/types';
 
@@ -8,6 +9,7 @@ export interface Size {
   w: number;
   h: number;
   k: number; // scale against that phone
+  floor: number; // how much of the bottom Android's navigation bar covers
 }
 
 export type StageScene = Omit<Extract<FxScene, { type: 'stage' }>, 'type'>;
@@ -69,13 +71,16 @@ export function Stage({
   shake?: ReturnType<typeof useQuake>['style'];
   children: (s: Size) => ReactNode;
 }) {
-  const [size, setSize] = useState<Size | null>(null);
+  const [box, setBox] = useState<Omit<Size, 'floor'> | null>(null);
+  const { bottom } = useSafeAreaInsets();
+  // On the web the page itself stays clear of the home indicator.
+  const size = box && { ...box, floor: Platform.OS === 'web' ? 0 : bottom };
   return (
     <View
       style={styles.stage}
       onLayout={(e) => {
         const { width: w, height: h } = e.nativeEvent.layout;
-        setSize({ w, h, k: Math.max(0.8, Math.min(1.25, w / 384, h / 700)) });
+        setBox({ w, h, k: Math.max(0.8, Math.min(1.25, w / 384, h / 700)) });
       }}
     >
       {size ? (

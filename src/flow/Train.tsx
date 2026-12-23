@@ -8,7 +8,7 @@ import { FxHandle } from '../fx/types';
 import { loadTraining, saveTraining, TrainingPrefs } from '../storage';
 import { colors, display, displayBold } from '../theme';
 import { AppModel, LogResult } from '../useApp';
-import { hush, say } from './speech';
+import { endSpeech, hush, say } from './speech';
 import { AURA, Size, Stage, StageScene, useCalm, useQuake, useTimers } from './Stage';
 
 type Mode = 'push' | 'abs';
@@ -19,19 +19,10 @@ const PACE = { min: 1, max: 6, step: 0.5 };
 const REST = { min: 15, max: 600, step: 15, choices: [60, 90, 120, 180] };
 
 const clamp = (n: number, { min, max }: { min: number; max: number }) => Math.max(min, Math.min(max, n));
-/**
- * The words for the way up. Each new word cuts off the last one, so the count is said with "up", not after it.
- * A fast pace leaves room for one word: "up", or the count on every fifth rep.
- */
-const upCall = (rep: number, pace: number, goal: number) => {
-  if (pace >= 2.5) return `up, ${rep}`;
-  return rep % 5 === 0 || rep === goal ? String(rep) : 'up';
-};
-
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /**
- * Hands-free training. The coach counts out loud at the chosen pace, so nobody has to touch the phone mid-set.
+ * Hands-free training. The coach calls every down and up at the chosen pace, so nobody has to touch the phone mid-set.
  * It can't see the player, so the count is corrected before it is saved.
  */
 export function Train({
@@ -54,7 +45,7 @@ export function Train({
     loadTraining().then(setPrefs);
     activateKeepAwakeAsync('training').catch(() => {});
     return () => {
-      hush();
+      endSpeech();
       deactivateKeepAwake('training').catch(() => {});
     };
   }, []);
@@ -178,7 +169,7 @@ function SetScreen({
       speak('down');
       later(() => {
         setCue('Up');
-        speak(upCall(done + 1, live.current.prefs.pace, goal));
+        speak('up');
         later(() => {
           rep();
           down();
@@ -214,7 +205,7 @@ function SetScreen({
   }, [goal, later, clear]);
 
   // The middle of the screen, unless a short phone needs the room for the buttons.
-  const y = ({ h, k }: Size) => Math.min(h / 2, h - 172 - 158 * k);
+  const y = ({ h, k, floor }: Size) => Math.min(h / 2, h - floor - 172 - 158 * k);
   const scene = (s: Size): StageScene => {
     ring.current = y(s) / s.h;
     const done = Math.min(1, n / goal);
@@ -233,7 +224,7 @@ function SetScreen({
   return (
     <Stage fx={fx} scene={scene} shake={shake}>
       {(s) => (
-        <View style={[styles.column, { paddingTop: 36 * s.k }]}>
+        <View style={[styles.column, { paddingTop: 36 * s.k, paddingBottom: 16 + s.floor }]}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.sub}>{n >= goal ? 'Goal reached. Keep going for extra XP' : `Goal: ${goal}`}</Text>
           <Text
@@ -351,7 +342,7 @@ function RestScreen({
     onChoose(total);
   };
 
-  const y = ({ h, k }: Size) => Math.min(h / 2, h - 290 - 145 * k);
+  const y = ({ h, k, floor }: Size) => Math.min(h / 2, h - floor - 290 - 145 * k);
   const scene = (s: Size): StageScene => {
     ring.current = y(s) / s.h;
     return {
@@ -364,7 +355,7 @@ function RestScreen({
   return (
     <Stage fx={fx} scene={scene} shake={shake}>
       {(s) => (
-        <View style={[styles.column, { paddingTop: 30 * s.k }]}>
+        <View style={[styles.column, { paddingTop: 30 * s.k, paddingBottom: 16 + s.floor }]}>
           <Text style={styles.title}>Rest</Text>
           <Text style={styles.sub}>Next: {next}</Text>
           <Text style={[styles.number, { top: y(s) - 48 * s.k, fontSize: 82 * s.k, lineHeight: 96 * s.k }]}>
@@ -415,7 +406,7 @@ const OUTLINE = { textShadowColor: '#050914', textShadowRadius: 10, textShadowOf
 const styles = StyleSheet.create({
   blank: { ...StyleSheet.absoluteFill, backgroundColor: '#050914' },
   countScreen: { alignItems: 'center', justifyContent: 'center', padding: 24 },
-  column: { flex: 1, alignItems: 'center', paddingHorizontal: 16, paddingBottom: 16 },
+  column: { flex: 1, alignItems: 'center', paddingHorizontal: 16 },
   title: { color: colors.text, fontFamily: displayBold, fontSize: 28, textAlign: 'center', ...OUTLINE },
   sub: { color: colors.textDim, fontSize: 15, lineHeight: 21, marginVertical: 6, textAlign: 'center', ...OUTLINE },
   number: {

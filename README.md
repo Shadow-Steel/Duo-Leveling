@@ -6,7 +6,7 @@ Dark "system window" look, levels, E to S ranks, streaks, and a head-to-head wit
 
 ## What it does
 - **Daily reminder** at the time each person picks (change it under System).
-- **Pace coach**: tap **Start quest** and follow the voice: down, up, one. Nothing to tap while you train; correct the
+- **Pace coach**: tap **Start quest** and follow the voice: down, up. Nothing to tap while you train; correct the
   count when you stop. Set the pace, and rest between sets for 15 seconds to 10 minutes.
 - **Quick log**: or type in a set yourself. Extra reps are welcome and earn XP. You can undo a mistaken set.
 - **Forgot to check in?** Yesterday can still be logged today. It keeps your streak, and your rival sees it was logged late.
