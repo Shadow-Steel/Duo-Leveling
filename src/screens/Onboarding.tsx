@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui';
 import { CODE_LENGTH, normalizeCode } from '../ids';
-import { colors, mono } from '../theme';
+import { colors, display } from '../theme';
 import { AB_EXERCISES, AbExercise } from '../types';
 import { AppModel, JoinMode } from '../useApp';
 
@@ -114,7 +114,7 @@ export function Onboarding({ app }: { app: AppModel }) {
           resets.
         </Text>
 
-        <SystemWindow title="PLAYER">
+        <SystemWindow title="Player">
           <Label>Your name</Label>
           <TextInput
             value={name}
@@ -132,7 +132,7 @@ export function Onboarding({ app }: { app: AppModel }) {
           </View>
         </SystemWindow>
 
-        <SystemWindow title="DAILY REMINDER">
+        <SystemWindow title="Daily reminder">
           <Label>Remind me every day at</Label>
           <View style={[styles.row, { justifyContent: 'center', marginTop: 10 }]}>
             <Stepper value={hour} onChange={setHour} min={0} max={23} format={pad2} />
@@ -141,7 +141,7 @@ export function Onboarding({ app }: { app: AppModel }) {
           </View>
         </SystemWindow>
 
-        <SystemWindow title="PARTY">
+        <SystemWindow title="Party">
           <GroupPicker mode={mode} setMode={setMode} code={code} setCode={setCode} />
         </SystemWindow>
 
@@ -149,7 +149,7 @@ export function Onboarding({ app }: { app: AppModel }) {
         {busy ? (
           <ActivityIndicator color={colors.glow} style={{ marginVertical: 16 }} />
         ) : (
-          <GlowButton label="ACCEPT THE QUEST" onPress={submit} disabled={!canGo} />
+          <GlowButton label="Accept the quest" onPress={submit} disabled={!canGo} />
         )}
         <Text style={[styles.note, { textAlign: 'center', marginTop: 12 }]}>
           No account needed. Progress is saved on this phone and shared with your party.
@@ -161,7 +161,7 @@ export function Onboarding({ app }: { app: AppModel }) {
 
 const styles = StyleSheet.create({
   scroll: { padding: 20, paddingTop: 40, paddingBottom: 60 },
-  system: { color: colors.glow, fontFamily: mono, letterSpacing: 4, fontSize: 13, marginBottom: 8 },
+  system: { color: colors.glow, fontFamily: display, letterSpacing: 4, fontSize: 13, marginBottom: 8 },
   headline: { color: colors.text, fontSize: 30, fontWeight: '800', marginBottom: 8 },
   sub: { color: colors.textDim, fontSize: 15, lineHeight: 22, marginBottom: 24 },
   input: {
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginTop: 6,
   },
-  codeInput: { fontFamily: mono, letterSpacing: 3, fontSize: 22, textAlign: 'center', marginTop: 14 },
+  codeInput: { fontFamily: display, letterSpacing: 3, fontSize: 22, textAlign: 'center', marginTop: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   chip: { borderWidth: 1, borderRadius: 4, paddingVertical: 7, paddingHorizontal: 10 },
   chipText: { fontSize: 13, fontWeight: '600' },

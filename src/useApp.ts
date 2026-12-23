@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { groupCode as newGroupCode, normalizeCode, uuid } from './ids';
-import { addDays, buildState, dayKey, isCleared, parseDay, statsFor, statsFromState, totalsByDay } from './logic';
+import { addDays, buildState, dayKey, DayTotal, isCleared, parseDay, statsFor, statsFromState, totalsByDay } from './logic';
 import { localReminders, scheduleDailyReminder } from './notifications';
 import * as relay from './relay';
 import * as store from './storage';
-import { AbExercise, GroupState, LogEntry, PlayerState, Profile } from './types';
+import { AbExercise, ExtraEntry, GroupState, LogEntry, Notes, PlayerState, Profile, Unit } from './types';
 
 export type JoinMode = 'create' | 'join' | 'solo';
 
@@ -15,6 +15,7 @@ export interface LogResult {
   levelAfter: number;
   streak: number;
   late: boolean; // the reps were for yesterday
+  day: DayTotal; // that day's reps so far
 }
 
 const REPUBLISH_MS = 4 * 60 * 60 * 1000; // relay keeps ~12h; re-post well within that
@@ -25,6 +26,8 @@ export function useApp() {
   const [ready, setReady] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [extras, setExtras] = useState<ExtraEntry[]>([]);
+  const [notes, setNotes] = useState<Notes>({});
   const [group, setGroup] = useState<GroupState>(store.emptyGroup);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -32,6 +35,9 @@ export function useApp() {
 
   // Refs keep the latest values for async work that outlives a render.
   const logsRef = useRef<LogEntry[]>([]);
+  const extrasRef = useRef<ExtraEntry[]>([]);
+  const notesRef = useRef<Notes>({});
+  const noteSync = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const profileRef = useRef<Profile | null>(null);
   const groupRef = useRef<GroupState>(store.emptyGroup);
   const metaRef = useRef<store.Meta>({}); // one shared copy, so concurrent updates don't overwrite each other
@@ -40,6 +46,12 @@ export function useApp() {
     logsRef.current = next;
     setLogs(next);
     store.saveLogs(next);
+  }, []);
+
+  const commitExtras = useCallback((next: ExtraEntry[]) => {
+    extrasRef.current = next;
+    setExtras(next);
+    store.saveExtras(next);
   }, []);
 
   const commitProfile = useCallback((p: Profile | null) => {
@@ -93,7 +105,7 @@ export function useApp() {
       const code = p.groupCode;
       if (code) {
         // 1. Post my snapshot if it changed, or every few hours so it stays on the relay.
-        const mine = buildState(p, myTopic, logsRef.current);
+        const mine = buildState(p, myTopic, logsRef.current, dayKey(), extrasRef.current, notesRef.current);
         const hash = JSON.stringify({ ...mine, at: '' });
         const stale = !meta.lastPublishedAt || Date.now() - Date.parse(meta.lastPublishedAt) > REPUBLISH_MS;
         if (hash !== meta.lastPublishedHash || stale) {
@@ -171,18 +183,24 @@ export function useApp() {
   // Load saved data once.
   useEffect(() => {
     (async () => {
-      const [p, l, g, m] = await Promise.all([
+      const [p, l, x, n, g, m] = await Promise.all([
         store.loadProfile(),
         store.loadLogs(),
+        store.loadExtras(),
+        store.loadNotes(),
         store.loadGroup(),
         store.loadMeta(),
       ]);
       metaRef.current = m;
       profileRef.current = p;
       logsRef.current = l;
+      extrasRef.current = x;
+      notesRef.current = n;
       groupRef.current = g;
       setProfile(p);
       setLogs(l);
+      setExtras(x);
+      setNotes(n);
       setGroup(g);
       setReady(true);
       if (p) {
@@ -281,7 +299,7 @@ export function useApp() {
       if (!p || (pushups <= 0 && abs <= 0)) return null;
       const day = late ? addDays(dayKey(), -1) : dayKey();
       const clearedBefore = isCleared(totalsByDay(logsRef.current, p.id).get(day));
-      const before = statsFor(logsRef.current, p.id);
+      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
       const entry: LogEntry = {
         id: uuid(),
         playerId: p.id,
@@ -292,8 +310,9 @@ export function useApp() {
         ...(late ? { late: true } : {}),
       };
       commitLogs([...logsRef.current, entry]);
-      const after = statsFor(logsRef.current, p.id);
-      const clearedNow = !clearedBefore && isCleared(totalsByDay(logsRef.current, p.id).get(day));
+      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
+      const total = totalsByDay(logsRef.current, p.id).get(day)!;
+      const clearedNow = !clearedBefore && isCleared(total);
       if (clearedNow && p.groupCode) {
         // Queue the rival alert; the sync sends it now, or once back online today.
         if (late) metaRef.current.pendingLateDay = day;
@@ -302,7 +321,7 @@ export function useApp() {
       } else {
         sync();
       }
-      return { clearedNow, levelBefore: before.level, levelAfter: after.level, streak: after.streak, late };
+      return { clearedNow, levelBefore: before.level, levelAfter: after.level, streak: after.streak, late, day: total };
     },
     [commitLogs, sync],
   );
@@ -320,14 +339,64 @@ export function useApp() {
     [commitLogs, sync],
   );
 
+  const addExtra = useCallback(
+    (day: string, name: string, unit: Unit, amount: number, desc = ''): LogResult | null => {
+      const p = profileRef.current;
+      if (!p || !name || amount <= 0) return null;
+      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
+      const entry: ExtraEntry = { id: uuid(), day, name, unit, amount, at: new Date().toISOString() };
+      if (desc) entry.desc = desc;
+      commitExtras([...extrasRef.current, entry]);
+      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
+      sync();
+      return {
+        clearedNow: false,
+        levelBefore: before.level,
+        levelAfter: after.level,
+        streak: after.streak,
+        late: false,
+        day: after.today,
+      };
+    },
+    [commitExtras, sync],
+  );
+
+  const removeExtra = useCallback(
+    (id: string) => {
+      commitExtras(extrasRef.current.filter((e) => e.id !== id));
+      sync();
+    },
+    [commitExtras, sync],
+  );
+
+  /** Saved on every keystroke; the rival's copy (shared notes only) follows once typing pauses. */
+  const setNote = useCallback(
+    (day: string, text: string, shared: boolean) => {
+      const next = { ...notesRef.current };
+      if (text) next[day] = { text, shared };
+      else delete next[day];
+      notesRef.current = next;
+      setNotes(next);
+      store.saveNotes(next);
+      clearTimeout(noteSync.current);
+      noteSync.current = setTimeout(sync, 3000);
+    },
+    [sync],
+  );
+
   const resetEverything = useCallback(async () => {
+    clearTimeout(noteSync.current);
     await store.resetAll();
     profileRef.current = null;
     logsRef.current = [];
+    extrasRef.current = [];
+    notesRef.current = {};
     groupRef.current = store.emptyGroup;
     metaRef.current = {};
     setProfile(null);
     setLogs([]);
+    setExtras([]);
+    setNotes({});
     setGroup(store.emptyGroup);
   }, []);
 
@@ -340,6 +409,8 @@ export function useApp() {
     ready,
     profile,
     logs,
+    extras,
+    notes,
     group,
     syncing,
     syncError,
@@ -352,6 +423,9 @@ export function useApp() {
     updateProfile,
     logSet,
     undoLast,
+    addExtra,
+    removeExtra,
+    setNote,
     resetEverything,
   };
 }
