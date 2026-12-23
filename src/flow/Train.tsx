@@ -205,7 +205,7 @@ function SetScreen({
   }, [goal, later, clear]);
 
   // The middle of the screen, unless a short phone needs the room for the buttons.
-  const y = ({ h, k }: Size) => Math.min(h / 2, h - 172 - 158 * k);
+  const y = ({ h, k, floor }: Size) => Math.min(h / 2, h - floor - 172 - 158 * k);
   const scene = (s: Size): StageScene => {
     ring.current = y(s) / s.h;
     const done = Math.min(1, n / goal);
@@ -224,7 +224,7 @@ function SetScreen({
   return (
     <Stage fx={fx} scene={scene} shake={shake}>
       {(s) => (
-        <View style={[styles.column, { paddingTop: 36 * s.k }]}>
+        <View style={[styles.column, { paddingTop: 36 * s.k, paddingBottom: 16 + s.floor }]}>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.sub}>{n >= goal ? 'Goal reached. Keep going for extra XP' : `Goal: ${goal}`}</Text>
           <Text
@@ -342,7 +342,7 @@ function RestScreen({
     onChoose(total);
   };
 
-  const y = ({ h, k }: Size) => Math.min(h / 2, h - 290 - 145 * k);
+  const y = ({ h, k, floor }: Size) => Math.min(h / 2, h - floor - 290 - 145 * k);
   const scene = (s: Size): StageScene => {
     ring.current = y(s) / s.h;
     return {
@@ -355,7 +355,7 @@ function RestScreen({
   return (
     <Stage fx={fx} scene={scene} shake={shake}>
       {(s) => (
-        <View style={[styles.column, { paddingTop: 30 * s.k }]}>
+        <View style={[styles.column, { paddingTop: 30 * s.k, paddingBottom: 16 + s.floor }]}>
           <Text style={styles.title}>Rest</Text>
           <Text style={styles.sub}>Next: {next}</Text>
           <Text style={[styles.number, { top: y(s) - 48 * s.k, fontSize: 82 * s.k, lineHeight: 96 * s.k }]}>
@@ -406,7 +406,7 @@ const OUTLINE = { textShadowColor: '#050914', textShadowRadius: 10, textShadowOf
 const styles = StyleSheet.create({
   blank: { ...StyleSheet.absoluteFill, backgroundColor: '#050914' },
   countScreen: { alignItems: 'center', justifyContent: 'center', padding: 24 },
-  column: { flex: 1, alignItems: 'center', paddingHorizontal: 16, paddingBottom: 16 },
+  column: { flex: 1, alignItems: 'center', paddingHorizontal: 16 },
   title: { color: colors.text, fontFamily: displayBold, fontSize: 28, textAlign: 'center', ...OUTLINE },
   sub: { color: colors.textDim, fontSize: 15, lineHeight: 21, marginVertical: 6, textAlign: 'center', ...OUTLINE },
   number: {

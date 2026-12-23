@@ -153,7 +153,7 @@ for _ in range(20):
 tap('Save set')
 time.sleep(3)
 shot('5-rest')
-adb('shell', 'input', 'tap', '540', '2125')  # Skip rest; a screen with a running clock is slow to read
+adb('shell', 'input', 'tap', '540', '2032')  # Skip rest; a screen with a running clock is slow to read
 time.sleep(8)
 tap("I've stopped")
 expect('How many did you do?')
