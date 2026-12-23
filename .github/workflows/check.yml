@@ -48,7 +48,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          target: default # without Google services, which restart after boot and take running apps down with them
           arch: x86_64
           profile: pixel_6
           script: python3 scripts/android-check.py

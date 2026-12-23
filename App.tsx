@@ -6,6 +6,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Celebration } from './src/flow/Celebration';
 import { FlowContext } from './src/flow/context';
 import { say } from './src/flow/speech';
+import { VoicePlayer } from './src/flow/VoicePlayer';
 import { Train } from './src/flow/Train';
 import { Calendar } from './src/screens/Calendar';
 import { Journal } from './src/screens/Journal';
@@ -92,6 +93,7 @@ export default function App() {
             }}
           />
         ) : null}
+        <VoicePlayer />
         {step ? <Celebration key={step.kind} step={step} abs={app.profile.abExercise} onNext={game.next} /> : null}
       </FlowContext.Provider>
     );
