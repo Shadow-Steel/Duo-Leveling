@@ -13,10 +13,10 @@ import {
 } from 'react-native';
 import { DESC_MAX, EXTRA_XP_CAP, extraXpOn, NAME_MAX, recentWorkouts } from '../extras';
 import { addDays } from '../logic';
-import { colors, mono } from '../theme';
+import { colors, display } from '../theme';
 import { ExtraEntry, Unit } from '../types';
-import { AppModel, LogResult } from '../useApp';
-import { ClearedOverlay } from './ClearedOverlay';
+import { useFlow } from '../flow/context';
+import { AppModel } from '../useApp';
 import { GlowButton, Label, Stepper, SystemWindow } from './ui';
 
 const UNITS: Unit[] = ['reps', 'sec', 'min'];
@@ -55,7 +55,7 @@ function WorkoutForm({
   return (
     <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
-        <SystemWindow title="ADD WORKOUT" style={{ marginBottom: 0 }}>
+        <SystemWindow title="Add workout" style={{ marginBottom: 0 }}>
           <Label>Workout</Label>
           <TextInput
             value={name}
@@ -107,11 +107,11 @@ function WorkoutForm({
           />
 
           <GlowButton
-            label="SAVE WORKOUT"
+            label="Save workout"
             disabled={!name.trim()}
             onPress={() => onSave(name.trim(), unit, amount, desc.trim())}
           />
-          <GlowButton label="CANCEL" small outline color={colors.textDim} onPress={onClose} style={{ marginTop: 10 }} />
+          <GlowButton label="Cancel" small outline color={colors.textDim} onPress={onClose} style={{ marginTop: 10 }} />
         </SystemWindow>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -121,7 +121,7 @@ function WorkoutForm({
 /** A day's own workouts, with the button to add one. Only today and yesterday can change, like the quest. */
 export function Workouts({ app, day }: { app: AppModel; day: string }) {
   const [adding, setAdding] = useState(false);
-  const [result, setResult] = useState<LogResult | null>(null);
+  const { celebrate } = useFlow();
   const entries = app.extras.filter((e) => e.day === day);
   const xp = extraXpOn(app.extras, day);
   const canEdit = day >= addDays(app.today, -1);
@@ -129,12 +129,12 @@ export function Workouts({ app, day }: { app: AppModel; day: string }) {
   const save = (name: string, unit: Unit, amount: number, desc: string) => {
     setAdding(false);
     const r = app.addExtra(day, name, unit, amount, desc);
-    if (r && r.levelAfter > r.levelBefore) setResult(r);
+    if (r && r.levelAfter > r.levelBefore) celebrate(r);
     else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
   };
 
   return (
-    <SystemWindow title="EXTRA WORKOUTS">
+    <SystemWindow title="Extra workouts">
       {entries.map((e) => (
         <View key={e.id} style={styles.entry}>
           <View style={{ flex: 1 }}>
@@ -165,14 +165,13 @@ export function Workouts({ app, day }: { app: AppModel; day: string }) {
           {canEdit ? `Did more? Earn up to ${EXTRA_XP_CAP} extra XP a day.` : 'No extra workouts on this day.'}
         </Text>
       )}
-      {canEdit ? <GlowButton label="+ ADD WORKOUT" onPress={() => setAdding(true)} style={{ marginTop: 12 }} /> : null}
+      {canEdit ? <GlowButton label="Add workout" onPress={() => setAdding(true)} style={{ marginTop: 12 }} /> : null}
 
       <Modal transparent visible={adding} animationType="fade" onRequestClose={() => setAdding(false)}>
         {adding ? (
           <WorkoutForm recent={recentWorkouts(app.extras, RECENT)} onSave={save} onClose={() => setAdding(false)} />
         ) : null}
       </Modal>
-      <ClearedOverlay result={result} onClose={() => setResult(null)} />
     </SystemWindow>
   );
 }
@@ -199,7 +198,7 @@ const styles = StyleSheet.create({
   },
   pill: { borderWidth: 1, borderColor: colors.panelEdge, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10 },
   pillActive: { backgroundColor: colors.glow, borderColor: colors.glow },
-  pillText: { color: colors.glow, fontFamily: mono, fontSize: 14 },
+  pillText: { color: colors.glow, fontFamily: display, fontSize: 14 },
   desc: {
     color: colors.text,
     fontSize: 16,
@@ -216,9 +215,9 @@ const styles = StyleSheet.create({
   entry: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7 },
   entryName: { color: colors.text, fontSize: 16, fontWeight: '600' },
   entryDesc: { color: colors.textDim, fontSize: 13, lineHeight: 18, marginTop: 1 },
-  entryAmount: { color: colors.glow, fontFamily: mono, fontSize: 14, marginLeft: 10 },
+  entryAmount: { color: colors.glow, fontFamily: display, fontSize: 14, marginLeft: 10 },
   remove: { marginLeft: 14, padding: 4 },
   removeText: { color: colors.textDim, fontSize: 14 },
-  xp: { color: colors.success, fontFamily: mono, fontSize: 13, marginTop: 4 },
+  xp: { color: colors.success, fontFamily: display, fontSize: 13, marginTop: 4 },
   hint: { color: colors.textDim, fontSize: 13, lineHeight: 18 },
 });

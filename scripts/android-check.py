@@ -34,6 +34,7 @@ def dump():
     out = []
     for node in re.findall(r'<node [^>]*>', xml):
         text = re.search(r' text="([^"]*)"', node)[1] or re.search(r'content-desc="([^"]*)"', node)[1]
+        text = text.replace('&apos;', "'")
         x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
         if text:
             out.append((text, (x1 + x2) // 2, (y1 + y2) // 2))
@@ -87,3 +88,48 @@ launch()
 expect('Updated by itself.')
 shot('2-updated')
 print('The app updated itself.')
+
+# Play a day, to see the animations and the pace coach on real Android.
+tap('Name your rival')
+adb('shell', 'input', 'text', 'Tester')
+adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+tap('Solo', 5)
+tap('Accept the quest', 5)
+expect('Daily quest')
+time.sleep(4)
+shot('3-quest')
+tap('Start quest')
+time.sleep(14)
+shot('4-coach')
+tap("I've stopped")
+expect('How many did you do?')
+for _ in range(20):
+    tap('One more')
+tap('Save set')
+expect('Rest')
+time.sleep(2)
+shot('5-rest')
+tap('Skip rest')
+time.sleep(8)
+tap("I've stopped")
+expect('How many did you do?')
+for _ in range(30):
+    tap('One more')
+tap('Save set')
+time.sleep(1)
+shot('6-impact')
+expect('Quest cleared')
+shot('7-cleared')
+for i in range(6):
+    if not find('Continue', 6):
+        break
+    tap('Continue')
+    time.sleep(3.5)
+    shot(f'8-celebration-{i + 1}')
+expect('Train more')
+time.sleep(2)
+shot('9-done')
+tap('Status')
+time.sleep(3)
+shot('10-status')
+print('Played a full day.')

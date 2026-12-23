@@ -1,11 +1,14 @@
 import React, { useMemo } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Bar, Label, SystemWindow } from '../components/ui';
-import { daysOf, lastNDays, parseDay, statsFor, statsFromState, Stats, totalsByDay, weekTotals } from '../logic';
+import { DuelArena, DuoCard } from '../components/Duel';
+import { Trophies } from '../components/Trophies';
+import { Bar, Label, RankBadge, SystemWindow } from '../components/ui';
+import { duelsWon } from '../duo';
+import { useFlow } from '../flow/context';
+import { daysOf, lastNDays, parseDay, statsFromState, Stats, weekTotals } from '../logic';
 import { Block, blocksFor, clearedDaysOf, clearedFromState, seasonFor } from '../season';
-import { colors, mono, rankColors } from '../theme';
+import { colors, display, rankColors } from '../theme';
 import { AppModel } from '../useApp';
-import { RankBadge } from './Quest';
 
 function StatCell({ label, value }: { label: string; value: string | number }) {
   return (
@@ -79,7 +82,7 @@ function Chart({ series }: { series: { color: string; days: Map<string, { pushup
 
 function Sheet({ name, s, color }: { name: string; s: Stats; color: string }) {
   return (
-    <SystemWindow title="STATUS" accent={color}>
+    <SystemWindow title="Status" accent={color}>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
         <View style={{ flex: 1 }}>
           <Text style={styles.name}>{name}</Text>
@@ -109,17 +112,17 @@ function Sheet({ name, s, color }: { name: string; s: Stats; color: string }) {
 }
 
 const BLOCK_STATE = {
-  complete: { mark: '◆', note: 'PERFECT', color: colors.gold },
-  live: { mark: '◈', note: 'LIVE', color: colors.glow },
-  missed: { mark: '◇', note: 'MISSED', color: colors.textDim },
-  upcoming: { mark: '◇', note: 'LOCKED', color: colors.textDim },
+  complete: { mark: '◆', note: 'Perfect', color: colors.gold },
+  live: { mark: '◈', note: 'Live', color: colors.glow },
+  missed: { mark: '◇', note: 'Missed', color: colors.textDim },
+  upcoming: { mark: '◇', note: 'Locked', color: colors.textDim },
 };
 
 /** Badges for clearing every single day of a two-month block. They sit beside XP ranks and never lower them. */
 function Blocks({ mine, rival, year }: { mine: Block[]; rival?: { name: string; blocks: Block[] }; year: number }) {
   const earned = (b: Block[]) => b.filter((x) => x.state === 'complete').length;
   return (
-    <SystemWindow title="PERFECT BLOCKS" accent={colors.gold}>
+    <SystemWindow title="Perfect blocks" accent={colors.gold}>
       <Text style={styles.blockIntro}>Clear every day of a two-month block in {year} to earn its badge.</Text>
       <View style={styles.grid}>
         {mine.map((b) => {
@@ -146,13 +149,8 @@ function Blocks({ mine, rival, year }: { mine: Block[]; rival?: { name: string; 
 export function Status({ app }: { app: AppModel }) {
   const profile = app.profile!;
   const { today } = app;
-  const me = useMemo(
-    () => statsFor(app.logs, profile.id, today, app.extras),
-    [app.logs, app.extras, profile.id, today],
-  );
-  const rival = app.group.players[0];
+  const { me, myDays, rival, duo, duel, duels, trophies, covered } = useFlow();
   const them = useMemo(() => (rival ? statsFromState(rival, today) : null), [rival, today]);
-  const myDays = useMemo(() => totalsByDay(app.logs, profile.id), [app.logs, profile.id]);
   const theirDays = useMemo(() => (rival ? daysOf(rival) : null), [rival]);
   const myWeek = weekTotals(myDays, today);
   const theirWeek = theirDays ? weekTotals(theirDays, today) : null;
@@ -169,8 +167,12 @@ export function Status({ app }: { app: AppModel }) {
     >
       <Sheet name={profile.name} s={me} color={colors.glow} />
 
+      {rival && duel ? <DuelArena duel={duel} rival={rival.name} won={duelsWon(duels)} covered={covered} /> : null}
+      <DuoCard duo={duo} rival={rival?.name} />
+      <Trophies trophies={trophies} />
+
       {rival && them && theirWeek ? (
-        <SystemWindow title="HEAD TO HEAD" accent={colors.rival}>
+        <SystemWindow title="Head to head" accent={colors.rival}>
           <View style={styles.h2hRow}>
             <Text style={[styles.h2hName, { color: colors.glow, textAlign: 'left' }]}>{profile.name}</Text>
             <Text style={styles.h2hLabel}>vs</Text>
@@ -188,7 +190,7 @@ export function Status({ app }: { app: AppModel }) {
 
       <Blocks mine={myBlocks} rival={theirBlocks} year={seasonFor(today).year} />
 
-      <SystemWindow title="LAST 14 DAYS">
+      <SystemWindow title="Last 14 days">
         <Chart
           series={[
             { color: colors.glow, days: myDays },
@@ -206,9 +208,9 @@ export function Status({ app }: { app: AppModel }) {
 const styles = StyleSheet.create({
   scroll: { padding: 16, paddingBottom: 40 },
   name: { color: colors.text, fontSize: 22, fontWeight: '800' },
-  title: { fontFamily: mono, fontSize: 13, marginTop: 2 },
-  lv: { color: colors.text, fontFamily: mono, fontSize: 16, fontWeight: '700' },
-  xp: { color: colors.textDim, fontFamily: mono, fontSize: 13 },
+  title: { fontFamily: display, fontSize: 13, marginTop: 2 },
+  lv: { color: colors.text, fontFamily: display, fontSize: 16 },
+  xp: { color: colors.textDim, fontFamily: display, fontSize: 13 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 12 },
   cell: { width: '33.33%', paddingVertical: 10 },
   cellValue: { color: colors.text, fontSize: 22, fontWeight: '700', marginTop: 4 },
@@ -220,12 +222,12 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(127,147,181,0.25)',
   },
   h2hName: { flex: 1, fontWeight: '800', fontSize: 15 },
-  h2hVal: { flex: 1, fontFamily: mono, fontSize: 17, fontWeight: '700' },
+  h2hVal: { flex: 1, fontFamily: display, fontSize: 17 },
   h2hLabel: { color: colors.textDim, fontSize: 12, textAlign: 'center', flex: 1.4 },
   chart: { flexDirection: 'row', height: 128, alignItems: 'flex-end' },
   chartCol: { flex: 1, alignItems: 'center' },
   chartBars: { height: 110, flexDirection: 'row', alignItems: 'flex-end' },
-  chartLabel: { color: colors.textDim, fontSize: 9, marginTop: 4, fontFamily: mono },
+  chartLabel: { color: colors.textDim, fontSize: 9, marginTop: 4, fontFamily: display },
   chartGoal: {
     position: 'absolute',
     left: 0,
@@ -238,8 +240,8 @@ const styles = StyleSheet.create({
   blockIntro: { color: colors.textDim, fontSize: 13, textAlign: 'center' },
   block: { width: '33.33%', alignItems: 'center', paddingVertical: 8 },
   blockMark: { fontSize: 26 },
-  blockLabel: { color: colors.text, fontFamily: mono, fontSize: 12, marginTop: 2 },
-  blockCount: { color: colors.textDim, fontFamily: mono, fontSize: 12, marginTop: 2 },
-  blockNote: { fontFamily: mono, fontSize: 10, letterSpacing: 1, marginTop: 2 },
+  blockLabel: { color: colors.text, fontFamily: display, fontSize: 12, marginTop: 2 },
+  blockCount: { color: colors.textDim, fontFamily: display, fontSize: 12, marginTop: 2 },
+  blockNote: { fontFamily: display, fontSize: 10, letterSpacing: 1, marginTop: 2 },
   legend: { color: colors.textDim, fontSize: 12, marginTop: 10 },
 });

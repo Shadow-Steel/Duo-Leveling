@@ -4,11 +4,11 @@ import { SystemWindow } from '../components/ui';
 import { extraText, summarise } from '../extras';
 import { addDays, daysOf, DayTotal, isCleared, lateDays, parseDay, totalsByDay, weekStart } from '../logic';
 import { clearedDaysOf, clearedFromState, countBetween, daysBetween, Season, seasonFor } from '../season';
-import { colors, mono } from '../theme';
+import { colors, display } from '../theme';
 import { SharedExtra } from '../types';
 import { AppModel } from '../useApp';
 
-const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const DOW = ['M', 't', 'w', 't', 'f', 's', 's'];
 const MONTHS = [
   'January',
   'February',
@@ -192,7 +192,7 @@ export function Calendar({ app }: { app: AppModel }) {
       contentContainerStyle={styles.scroll}
       refreshControl={<RefreshControl refreshing={app.syncing} onRefresh={app.sync} tintColor={colors.glow} />}
     >
-      <SystemWindow title="CALENDAR">
+      <SystemWindow title="Calendar">
         <View style={styles.monthRow}>
           <Pressable
             accessibilityLabel="Previous month"
@@ -265,7 +265,7 @@ export function Calendar({ app }: { app: AppModel }) {
         </Text>
       </SystemWindow>
 
-      <SystemWindow title={`SEASON ${season.year}`} accent={colors.rival}>
+      <SystemWindow title={`Season ${season.year}`} accent={colors.rival}>
         {season.warmup ? (
           <Text style={styles.legend}>
             Your year map starts on 1 January. Days cleared before then are warm-up and still earn XP.
@@ -293,10 +293,10 @@ const styles = StyleSheet.create({
   navOff: { opacity: 0.25 },
   navText: { color: colors.glow, fontSize: 22, fontWeight: '700' },
   month: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  monthCount: { color: colors.textDim, fontFamily: mono, fontSize: 12, marginTop: 2 },
+  monthCount: { color: colors.textDim, fontFamily: display, fontSize: 12, marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 3 },
-  dow: { color: colors.textDim, fontFamily: mono, fontSize: 11 },
+  dow: { color: colors.textDim, fontFamily: display, fontSize: 11 },
   day: {
     width: 34,
     height: 34,
@@ -316,9 +316,9 @@ const styles = StyleSheet.create({
   detailRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 4, gap: 8 },
   detailName: { fontSize: 14, fontWeight: '700', maxWidth: 90 },
   detailReps: { color: colors.text, fontSize: 13, flex: 1 },
-  detailMark: { fontFamily: mono, fontSize: 12 },
+  detailMark: { fontFamily: display, fontSize: 12 },
   legend: { color: colors.textDim, fontSize: 12, lineHeight: 18, marginTop: 8 },
   mapHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  mapCount: { color: colors.textDim, fontFamily: mono, fontSize: 12 },
+  mapCount: { color: colors.textDim, fontFamily: display, fontSize: 12 },
   mapCell: { aspectRatio: 1, margin: 0.6, borderRadius: 1 },
 });

@@ -34,7 +34,8 @@
     "web": "expo start --web",
     "web:build": "expo export --platform web",
     "keys": "npx -y web-push generate-vapid-keys",
-    "postinstall": "node scripts/postinstall.mjs"
+    "postinstall": "node scripts/postinstall.mjs",
+    "fx": "node scripts/postinstall.mjs"
   },
   "private": true
 }

@@ -14,7 +14,7 @@ import { Label, SystemWindow } from '../components/ui';
 import { Workouts } from '../components/Workouts';
 import { NOTE_MAX } from '../extras';
 import { addDays, dayKey, parseDay } from '../logic';
-import { colors, mono } from '../theme';
+import { colors, display } from '../theme';
 import { AppModel } from '../useApp';
 
 const PAST_NOTES = 10;
@@ -27,7 +27,7 @@ function NoteEditor({ app, day }: { app: AppModel; day: string }) {
   const text = note?.text ?? '';
   const shared = note?.shared ?? false;
   return (
-    <SystemWindow title="NOTES FOR THE DAY" accent={colors.gold}>
+    <SystemWindow title="Notes for the day" accent={colors.gold}>
       <TextInput
         value={text}
         onChangeText={(t) => app.setNote(day, t, shared)}
@@ -106,7 +106,7 @@ export function Journal({ app }: { app: AppModel }) {
         <NoteEditor app={app} day={day} />
 
         {past.length > 0 ? (
-          <SystemWindow title="EARLIER NOTES">
+          <SystemWindow title="Earlier notes">
             {past.map((d) => (
               <Pressable key={d} onPress={() => setDay(d)} style={styles.past}>
                 <Text style={styles.pastDate}>{shortDate(d)}</Text>
@@ -149,10 +149,10 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     padding: 10,
   },
-  count: { color: colors.textDim, fontFamily: mono, fontSize: 11, textAlign: 'right', marginTop: 6 },
+  count: { color: colors.textDim, fontFamily: display, fontSize: 11, textAlign: 'right', marginTop: 6 },
   shareRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8, gap: 12 },
   shareLabel: { color: colors.text, fontSize: 14, fontWeight: '600' },
   past: { paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(127,147,181,0.35)' },
-  pastDate: { color: colors.glow, fontFamily: mono, fontSize: 12 },
+  pastDate: { color: colors.glow, fontFamily: display, fontSize: 12 },
   pastText: { color: colors.text, fontSize: 14, lineHeight: 20, marginTop: 2 },
 });

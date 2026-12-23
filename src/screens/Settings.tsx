@@ -5,7 +5,7 @@ import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui
 import { confirmDestructive } from '../confirm';
 import { normalizeCode, prettyCode } from '../ids';
 import { ntfyAppLink, ntfyWebLink } from '../relay';
-import { colors, mono } from '../theme';
+import { colors, display } from '../theme';
 import type { AppUpdate } from '../updates';
 import { AppModel, JoinMode } from '../useApp';
 import { GroupPicker } from './Onboarding';
@@ -23,10 +23,10 @@ function UpdateCard({ update }: { update: AppUpdate }) {
   if (!supported) return null;
   const waiting = state === 'ready' || state === 'install';
   return (
-    <SystemWindow title="UPDATES" accent={waiting ? colors.success : colors.glow}>
+    <SystemWindow title="Updates" accent={waiting ? colors.success : colors.glow}>
       <Text style={styles.noteTop}>{UPDATE_TEXT[state]}</Text>
       <GlowButton
-        label={state === 'ready' ? 'RESTART TO UPDATE' : state === 'install' ? 'DOWNLOAD' : 'CHECK NOW'}
+        label={state === 'ready' ? 'Restart to update' : state === 'install' ? 'Download' : 'Check now'}
         small
         outline={!waiting}
         color={waiting ? colors.success : colors.glow}
@@ -72,14 +72,14 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
 
   return (
     <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-      <SystemWindow title="DAILY REMINDER">
+      <SystemWindow title="Daily reminder">
         <View style={styles.timeRow}>
           <Stepper value={hour} onChange={setHour} min={0} max={23} format={pad2} />
           <Text style={styles.colon}>:</Text>
           <Stepper value={minute} onChange={setMinute} step={5} min={0} max={55} format={pad2} />
         </View>
         <GlowButton
-          label={timeChanged ? 'SAVE TIME' : 'SAVED'}
+          label={timeChanged ? 'Save time' : 'Saved'}
           small
           disabled={!timeChanged}
           onPress={async () => {
@@ -90,7 +90,7 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
         {saved ? <Text style={styles.note}>{saved}</Text> : null}
       </SystemWindow>
 
-      <SystemWindow title="PLAYER">
+      <SystemWindow title="Player">
         <Label>Name</Label>
         <TextInput
           value={name}
@@ -101,15 +101,15 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
         />
       </SystemWindow>
 
-      <SystemWindow title="PARTY" accent={colors.rival}>
+      <SystemWindow title="Party" accent={colors.rival}>
         {p.groupCode ? (
           <>
             <Label>Your party code</Label>
             <Text style={styles.code}>{prettyCode(p.groupCode)}</Text>
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <GlowButton label="SHARE" small color={colors.rival} onPress={share} style={{ flex: 1 }} />
+              <GlowButton label="Share" small color={colors.rival} onPress={share} style={{ flex: 1 }} />
               <GlowButton
-                label="COPY"
+                label="Copy"
                 small
                 outline
                 color={colors.rival}
@@ -126,7 +126,7 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
           <Label>{p.groupCode ? 'Switch party' : 'Join a party'}</Label>
           <GroupPicker mode={mode} setMode={setMode} code={code} setCode={setCode} />
           <GlowButton
-            label="CONFIRM"
+            label="Confirm"
             small
             outline
             color={colors.rival}
@@ -139,21 +139,21 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
       </SystemWindow>
 
       {app.myTopic ? (
-        <SystemWindow title="ALERTS" accent={colors.gold}>
+        <SystemWindow title="Alerts" accent={colors.gold}>
           <Text style={styles.noteTop}>
             Alerts arrive through the free ntfy app. Subscribe to this topic in ntfy (the buttons do it for you):
           </Text>
           <Text style={styles.topic}>{app.myTopic}</Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <GlowButton
-              label="NTFY APP"
+              label="ntfy app"
               small
               color={colors.gold}
               onPress={() => Linking.openURL(ntfyAppLink(app.myTopic!))}
               style={{ flex: 1 }}
             />
             <GlowButton
-              label="NTFY WEB"
+              label="ntfy web"
               small
               outline
               color={colors.gold}
@@ -162,7 +162,7 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
             />
           </View>
           <GlowButton
-            label="COPY TOPIC"
+            label="Copy topic"
             small
             outline
             color={colors.gold}
@@ -174,7 +174,7 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
 
       <UpdateCard update={update} />
 
-      <GlowButton label="ERASE ALL DATA" small outline color={colors.danger} onPress={confirmReset} />
+      <GlowButton label="Erase all data" small outline color={colors.danger} onPress={confirmReset} />
       <Text style={[styles.note, { textAlign: 'center', marginTop: 16 }]}>
         Duo Leveling · no account. Your history lives on this phone; your party sees your stats.
         {process.env.EXPO_PUBLIC_BUILD ? ` Build ${process.env.EXPO_PUBLIC_BUILD}.` : ''}
@@ -188,8 +188,8 @@ const styles = StyleSheet.create({
   timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   colon: { color: colors.glow, fontSize: 24, marginHorizontal: 8 },
   input: { color: colors.text, fontSize: 18, borderBottomWidth: 1, borderColor: colors.panelEdge, paddingVertical: 8 },
-  code: { color: colors.rival, fontFamily: mono, fontSize: 26, letterSpacing: 4, marginVertical: 10 },
-  topic: { color: colors.text, fontFamily: mono, fontSize: 13, marginVertical: 10 },
+  code: { color: colors.rival, fontFamily: display, fontSize: 26, letterSpacing: 4, marginVertical: 10 },
+  topic: { color: colors.text, fontFamily: display, fontSize: 13, marginVertical: 10 },
   noteTop: { color: colors.textDim, fontSize: 13, lineHeight: 19 },
   note: { color: colors.textDim, fontSize: 13, lineHeight: 19, marginTop: 10 },
 });

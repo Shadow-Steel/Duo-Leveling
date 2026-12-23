@@ -1,41 +1,66 @@
 import { StatusBar } from 'expo-status-bar';
-import React, { useState } from 'react';
+import { ChakraPetch_600SemiBold, ChakraPetch_700Bold, useFonts } from '@expo-google-fonts/chakra-petch';
+import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Celebration } from './src/flow/Celebration';
+import { FlowContext } from './src/flow/context';
+import { say } from './src/flow/speech';
+import { Train } from './src/flow/Train';
 import { Calendar } from './src/screens/Calendar';
 import { Journal } from './src/screens/Journal';
 import { Onboarding } from './src/screens/Onboarding';
 import { Quest } from './src/screens/Quest';
 import { Settings } from './src/screens/Settings';
 import { Status } from './src/screens/Status';
-import { colors, mono } from './src/theme';
+import { colors, display } from './src/theme';
 import { useAppUpdate } from './src/updates';
 import { useApp } from './src/useApp';
+import { useGame } from './src/useGame';
 
 type Tab = 'quest' | 'journal' | 'calendar' | 'status' | 'settings';
 const TABS: { key: Tab; label: string; icon: string }[] = [
-  { key: 'quest', label: 'QUEST', icon: '⚔' },
-  { key: 'journal', label: 'JOURNAL', icon: '✎' },
-  { key: 'calendar', label: 'CALENDAR', icon: '▦' },
-  { key: 'status', label: 'STATUS', icon: '◆' },
-  { key: 'settings', label: 'SYSTEM', icon: '⚙' },
+  { key: 'quest', label: 'Quest', icon: '⚔' },
+  { key: 'journal', label: 'Journal', icon: '✎' },
+  { key: 'calendar', label: 'Calendar', icon: '▦' },
+  { key: 'status', label: 'Status', icon: '◆' },
+  { key: 'settings', label: 'System', icon: '⚙' },
 ];
 
 export default function App() {
   const app = useApp();
+  const game = useGame(app);
   const update = useAppUpdate();
+  const [fontsLoaded, fontError] = useFonts({ ChakraPetch_600SemiBold, ChakraPetch_700Bold });
+  const [training, setTraining] = useState(false);
   const [tab, setTab] = useState<Tab>('quest');
+  const step = training ? undefined : game.steps[0];
+  const covered = training || !!step;
+  const flow = useMemo(
+    () => ({
+      ...game,
+      covered,
+      openStatus: () => setTab('status'),
+      train: () => {
+        say('Get ready'); // iPhones only allow speech that starts from a tap
+        setTraining(true);
+      },
+    }),
+    [game, covered],
+  );
 
   let body: React.ReactNode;
-  if (!app.ready) body = <ActivityIndicator color={colors.glow} style={{ flex: 1 }} />;
+  if (!app.ready || !(fontsLoaded || fontError)) body = <ActivityIndicator color={colors.glow} style={{ flex: 1 }} />;
   else if (!app.profile) body = <Onboarding app={app} />;
   else
     body = (
-      <>
+      <FlowContext.Provider value={flow}>
         {update.state === 'ready' || update.state === 'install' ? (
           <Pressable style={styles.update} onPress={update.apply} accessibilityRole="button">
             <Text style={styles.updateText}>
-              {update.state === 'ready' ? 'New version ready. Tap to restart.' : 'New version. Tap to download and install.'}
+              {update.state === 'ready'
+                ? 'New version ready. Tap to restart.'
+                : 'New version. Tap to download and install.'}
             </Text>
           </Pressable>
         ) : null}
@@ -57,7 +82,18 @@ export default function App() {
             );
           })}
         </View>
-      </>
+        {training ? (
+          <Train
+            app={app}
+            today={game.me.today}
+            onClose={(result) => {
+              setTraining(false);
+              if (result) game.celebrate(result);
+            }}
+          />
+        ) : null}
+        {step ? <Celebration key={step.kind} step={step} abs={app.profile.abExercise} onNext={game.next} /> : null}
+      </FlowContext.Provider>
     );
 
   return (
@@ -83,6 +119,6 @@ const styles = StyleSheet.create({
   },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 10 },
   tabIcon: { color: colors.textDim, fontSize: 18 },
-  tabLabel: { color: colors.textDim, fontFamily: mono, fontSize: 10, letterSpacing: 1, marginTop: 2 },
+  tabLabel: { color: colors.textDim, fontFamily: display, fontSize: 12, marginTop: 2 },
   active: { color: colors.glow, textShadowColor: colors.glow, textShadowRadius: 8 },
 });

@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 export const colors = {
   bg: '#05070D',
   bgAlt: '#0A1020',
@@ -14,9 +12,13 @@ export const colors = {
   success: '#4DFFB8',
   danger: '#FF5470',
   gold: '#FFD166',
+  fire: '#FF9D5C',
+  line: '#24508F',
 };
 
-export const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+// Loaded in App.tsx. Never add fontWeight to these: Android would fall back to its own font.
+export const display = 'ChakraPetch_600SemiBold';
+export const displayBold = 'ChakraPetch_700Bold';
 
 export const rankColors: Record<string, string> = {
   E: '#8FA3BF',

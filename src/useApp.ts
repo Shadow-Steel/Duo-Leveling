@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { groupCode as newGroupCode, normalizeCode, uuid } from './ids';
-import { addDays, buildState, dayKey, isCleared, parseDay, statsFor, statsFromState, totalsByDay } from './logic';
+import { addDays, buildState, dayKey, DayTotal, isCleared, parseDay, statsFor, statsFromState, totalsByDay } from './logic';
 import { localReminders, scheduleDailyReminder } from './notifications';
 import * as relay from './relay';
 import * as store from './storage';
@@ -15,6 +15,7 @@ export interface LogResult {
   levelAfter: number;
   streak: number;
   late: boolean; // the reps were for yesterday
+  day: DayTotal; // that day's reps so far
 }
 
 const REPUBLISH_MS = 4 * 60 * 60 * 1000; // relay keeps ~12h; re-post well within that
@@ -310,7 +311,8 @@ export function useApp() {
       };
       commitLogs([...logsRef.current, entry]);
       const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
-      const clearedNow = !clearedBefore && isCleared(totalsByDay(logsRef.current, p.id).get(day));
+      const total = totalsByDay(logsRef.current, p.id).get(day)!;
+      const clearedNow = !clearedBefore && isCleared(total);
       if (clearedNow && p.groupCode) {
         // Queue the rival alert; the sync sends it now, or once back online today.
         if (late) metaRef.current.pendingLateDay = day;
@@ -319,7 +321,7 @@ export function useApp() {
       } else {
         sync();
       }
-      return { clearedNow, levelBefore: before.level, levelAfter: after.level, streak: after.streak, late };
+      return { clearedNow, levelBefore: before.level, levelAfter: after.level, streak: after.streak, late, day: total };
     },
     [commitLogs, sync],
   );
@@ -353,6 +355,7 @@ export function useApp() {
         levelAfter: after.level,
         streak: after.streak,
         late: false,
+        day: after.today,
       };
     },
     [commitExtras, sync],

@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens without a signal.
 // Pages: try the network first (so updates arrive), fall back to the saved copy.
-// Bundles and images: their names change with every build, so the saved copy is used first.
+// Bundles, fonts and images: their names change with every build, so the saved copy is used first.
 const CACHE = 'duo-leveling-v1';
 const SHELL = './';
 const SLOW_MS = 4000;
@@ -63,5 +63,5 @@ self.addEventListener('fetch', (e) => {
   // Only this app's own files. Sync and alerts go to ntfy and must never be cached.
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
   if (e.request.mode === 'navigate') e.respondWith(page(e));
-  else if (e.request.url.includes('/_expo/')) e.respondWith(asset(e));
+  else if (/\/(_expo|assets)\//.test(e.request.url)) e.respondWith(asset(e));
 });
