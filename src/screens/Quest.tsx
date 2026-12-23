@@ -13,6 +13,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Ring } from '../components/Ring';
 import { Bar, GlowButton, Label, Stepper, SystemWindow } from '../components/ui';
 import { ABS_GOAL, PUSHUP_GOAL } from '../config';
 import {
@@ -27,6 +28,7 @@ import {
   statsFromState,
   totalsByDay,
 } from '../logic';
+import { clearedDaysOf, clearedFromState, countBetween, leadLine, seasonFor } from '../season';
 import { needsHomeScreenInstall } from '../notifications';
 import { prettyCode } from '../ids';
 import { ntfyAppLink, ntfyWebLink } from '../relay';
@@ -140,7 +142,7 @@ function ClearedOverlay({ result, onClose }: { result: LogResult | null; onClose
           <SystemWindow title="NOTIFICATION">
             {result?.clearedNow ? (
               <>
-                <Text style={styles.overlayBig}>QUEST CLEARED</Text>
+                <Text style={styles.overlayBig}>{result.late ? 'YESTERDAY RECOVERED' : 'QUEST CLEARED'}</Text>
                 <Text style={styles.overlayLine}>Reward: +50 bonus XP</Text>
                 <Text style={styles.overlayLine}>
                   Streak: {result.streak} day{result.streak === 1 ? '' : 's'}
@@ -228,28 +230,82 @@ function AlertsCard({ app }: { app: AppModel }) {
   );
 }
 
+/** The headline: which day it is, how many are cleared, and who is in front. */
+function SeasonCard({ app }: { app: AppModel }) {
+  const { today, logs, group } = app;
+  const id = app.profile!.id;
+  const season = useMemo(() => seasonFor(today), [today]);
+  const mine = useMemo(() => clearedDaysOf(totalsByDay(logs, id)), [logs, id]);
+  const cleared = countBetween(mine, season.first, season.last);
+  const leads = useMemo(
+    () =>
+      group.players.map((r) =>
+        season.warmup
+          ? leadLine(mine.size, r.tot.c, r.name)
+          : leadLine(cleared, countBetween(clearedFromState(r), season.first, season.last), r.name),
+      ),
+    [group.players, season, mine, cleared],
+  );
+  return (
+    <SystemWindow>
+      <View style={styles.season}>
+        <Ring value={season.warmup ? 0 : cleared} max={season.length}>
+          <Text style={styles.ringBig}>{season.warmup ? season.startsIn : cleared}</Text>
+          <Text style={styles.ringSmall}>{season.warmup ? 'to go' : 'cleared'}</Text>
+        </Ring>
+        <View style={{ flex: 1 }}>
+          <Label>{season.warmup ? 'Warm-up' : `Season ${season.year}`}</Label>
+          <Text style={styles.seasonDay}>
+            {season.warmup
+              ? `Season starts in ${season.startsIn} day${season.startsIn === 1 ? '' : 's'}`
+              : `Day ${season.day} of ${season.length}`}
+          </Text>
+          {leads.map((line, i) => (
+            <Text key={i} style={styles.lead}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      </View>
+    </SystemWindow>
+  );
+}
+
 export function Quest({ app }: { app: AppModel }) {
   const profile = app.profile!;
-  const me = useMemo(() => statsFor(app.logs, profile.id), [app.logs, profile.id]);
+  const { today } = app;
+  const me = useMemo(() => statsFor(app.logs, profile.id, today), [app.logs, profile.id, today]);
   const rivals = app.group.players;
-  const todayLogs = app.logs.filter((l) => l.day === dayKey());
 
-  const remainingP = Math.max(0, PUSHUP_GOAL - me.today.pushups);
-  const remainingA = Math.max(0, ABS_GOAL - me.today.abs);
+  // Yesterday can be filled in late, as long as this player had already started by then.
+  const yesterday = addDays(today, -1);
+  const yTotal = useMemo(() => totalsByDay(app.logs, profile.id).get(yesterday), [app.logs, profile.id, yesterday]);
+  const lateLogs = app.logs.filter((l) => l.day === yesterday && l.late);
+  const canLogLate = dayKey(new Date(profile.createdAt)) <= yesterday && (!isCleared(yTotal) || lateLogs.length > 0);
+  const [wantLate, setWantLate] = useState(false);
+  const late = wantLate && canLogLate;
+  useEffect(() => setWantLate(false), [today]);
+
+  const target = (late ? yTotal : me.today) ?? { pushups: 0, abs: 0 };
+  const undoable = late ? lateLogs : app.logs.filter((l) => l.day === today && !l.late);
+  const lastSet = undoable[undoable.length - 1];
+  const remainingP = Math.max(0, PUSHUP_GOAL - target.pushups);
+  const remainingA = Math.max(0, ABS_GOAL - target.abs);
   const [push, setPush] = useState(remainingP || 10);
   const [abs, setAbs] = useState(remainingA || 15);
   const [result, setResult] = useState<LogResult | null>(null);
 
-  // When today's totals change, prefill what is left of the quest.
+  // When the totals change, prefill what is left of the quest.
   useEffect(() => {
     setPush(remainingP || 10);
     setAbs(remainingA || 15);
-  }, [remainingP, remainingA]);
+  }, [remainingP, remainingA, late]);
 
   const cleared = isCleared(me.today);
 
   const checkIn = () => {
-    const r = app.logSet(push, abs);
+    const r = app.logSet(push, abs, late);
+    if (r?.clearedNow && late) setWantLate(false);
     if (r && (r.clearedNow || r.levelAfter > r.levelBefore)) setResult(r);
     else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
   };
@@ -272,6 +328,8 @@ export function Quest({ app }: { app: AppModel }) {
           </View>
           <RankBadge letter={me.rank.letter} size={46} />
         </View>
+
+        <SeasonCard app={app} />
 
         <AlertsCard app={app} />
 
@@ -308,14 +366,42 @@ export function Quest({ app }: { app: AppModel }) {
           </Text>
         </SystemWindow>
 
-        <SystemWindow title="CHECK IN">
+        <SystemWindow title="CHECK IN" accent={late ? colors.gold : colors.glow}>
+          {canLogLate ? (
+            <View style={{ marginBottom: 14 }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <GlowButton
+                  label="TODAY"
+                  small
+                  outline={late}
+                  onPress={() => setWantLate(false)}
+                  style={{ flex: 1, ...(late ? {} : { backgroundColor: 'rgba(79,195,255,0.30)' }) }}
+                />
+                <GlowButton
+                  label="YESTERDAY"
+                  small
+                  outline={!late}
+                  color={colors.gold}
+                  onPress={() => setWantLate(true)}
+                  style={{ flex: 1, ...(late ? { backgroundColor: 'rgba(255,209,102,0.30)' } : {}) }}
+                />
+              </View>
+              <Text style={styles.lateNote}>
+                {late
+                  ? `Yesterday so far: ${target.pushups}/${PUSHUP_GOAL} pushups, ${target.abs}/${ABS_GOAL} ab reps. Your rival will see it was logged late.`
+                  : isCleared(yTotal)
+                    ? 'Yesterday was logged late.'
+                    : 'Did you train yesterday but forget to check in? You can still log it today.'}
+              </Text>
+            </View>
+          ) : null}
           <Counter label="Pushups this set" value={push} setValue={setPush} chips={[10, 20, 30]} />
           <Counter label={`${profile.abExercise} this set`} value={abs} setValue={setAbs} chips={[15, 30, 50]} />
-          <GlowButton label="LOG SET" onPress={checkIn} disabled={push + abs === 0} />
-          {todayLogs.length > 0 ? (
-            <Pressable onPress={app.undoLast} style={{ marginTop: 12, alignSelf: 'center' }}>
+          <GlowButton label={late ? 'LOG FOR YESTERDAY' : 'LOG SET'} onPress={checkIn} disabled={push + abs === 0} />
+          {lastSet ? (
+            <Pressable onPress={() => app.undoLast(late)} style={{ marginTop: 12, alignSelf: 'center' }}>
               <Text style={styles.undo}>
-                Undo last set ({todayLogs[todayLogs.length - 1].pushups} + {todayLogs[todayLogs.length - 1].abs})
+                Undo last set ({lastSet.pushups} + {lastSet.abs})
               </Text>
             </Pressable>
           ) : null}
@@ -329,7 +415,7 @@ export function Quest({ app }: { app: AppModel }) {
         </SystemWindow>
 
         {rivals.map((r) => {
-          const s = statsFromState(r);
+          const s = statsFromState(r, today);
           const done = isCleared(s.today);
           return (
             <SystemWindow key={r.id} title="RIVAL" accent={colors.rival}>
@@ -359,6 +445,7 @@ export function Quest({ app }: { app: AppModel }) {
               <Text style={[styles.status, { color: done ? colors.success : colors.textDim }]}>
                 {done ? '✓ CLEARED TODAY' : 'Not cleared yet'}
               </Text>
+              {r.late?.includes(yesterday) ? <Text style={styles.lateTag}>Yesterday was logged late</Text> : null}
               <WeekDots days={daysOf(r)} color={colors.rival} />
               <Text style={styles.seen}>Last update {timeAgo(r.at)}</Text>
             </SystemWindow>
@@ -397,6 +484,13 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
     transform: [{ rotate: '45deg' }],
   },
+  season: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  seasonDay: { color: colors.text, fontSize: 20, fontWeight: '800', marginTop: 4 },
+  lead: { color: colors.rival, fontSize: 14, fontWeight: '600', marginTop: 4 },
+  ringBig: { color: colors.text, fontSize: 28, fontWeight: '800' },
+  ringSmall: { color: colors.textDim, fontFamily: mono, fontSize: 10 },
+  lateNote: { color: colors.textDim, fontSize: 12, lineHeight: 17, marginTop: 8 },
+  lateTag: { color: colors.gold, fontSize: 12, textAlign: 'center', marginTop: 4 },
   questSub: { color: colors.textDim, fontSize: 13, marginBottom: 14 },
   goalRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
   goalName: { color: colors.text, fontSize: 17, fontWeight: '600' },

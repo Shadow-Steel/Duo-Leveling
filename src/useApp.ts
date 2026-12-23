@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { groupCode as newGroupCode, normalizeCode, uuid } from './ids';
-import { addDays, buildState, dayKey, isCleared, parseDay, statsFor, statsFromState } from './logic';
+import { addDays, buildState, dayKey, isCleared, parseDay, statsFor, statsFromState, totalsByDay } from './logic';
 import { localReminders, scheduleDailyReminder } from './notifications';
 import * as relay from './relay';
 import * as store from './storage';
@@ -14,12 +14,14 @@ export interface LogResult {
   levelBefore: number;
   levelAfter: number;
   streak: number;
+  late: boolean; // the reps were for yesterday
 }
 
 const REPUBLISH_MS = 4 * 60 * 60 * 1000; // relay keeps ~12h; re-post well within that
 const reminderSeq = (day: string) => `rem-${day.replace(/-/g, '')}`;
 
 export function useApp() {
+  const [today, setToday] = useState(dayKey());
   const [ready, setReady] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -124,6 +126,18 @@ export function useApp() {
         } else if (meta.pendingAlertDay) {
           meta.pendingAlertDay = undefined; // a day late is no longer news
         }
+
+        // 4. Tell rivals openly when yesterday was filled in late (unless it was undone since).
+        const lateDay = meta.pendingLateDay;
+        if (lateDay) {
+          const t = totalsByDay(logsRef.current, p.id).get(lateDay);
+          if (lateDay === addDays(today, -1) && isCleared(t)) {
+            const title = `[SYSTEM] ${p.name} logged yesterday's quest late`;
+            const body = `${t!.pushups} pushups and ${t!.abs} ${p.abExercise.toLowerCase()} for yesterday. It is marked as late.`;
+            for (const r of merged.values()) await relay.sendAlert(r.topic, title, body);
+          }
+          meta.pendingLateDay = undefined;
+        }
       }
       setSyncError(null);
     } catch (e: any) {
@@ -188,6 +202,17 @@ export function useApp() {
     };
   }, [sync]);
 
+  // Notice midnight while the app stays open, and when it returns to the foreground.
+  useEffect(() => {
+    const check = () => setToday(dayKey());
+    const sub = AppState.addEventListener('change', check);
+    const timer = setInterval(check, 15000);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
+  }, []);
+
   const resolveCode = (mode: JoinMode, code: string): string | null => {
     if (mode === 'solo') return null;
     if (mode === 'create') return newGroupCode();
@@ -251,41 +276,49 @@ export function useApp() {
   );
 
   const logSet = useCallback(
-    (pushups: number, abs: number): LogResult | null => {
+    (pushups: number, abs: number, late = false): LogResult | null => {
       const p = profileRef.current;
       if (!p || (pushups <= 0 && abs <= 0)) return null;
+      const day = late ? addDays(dayKey(), -1) : dayKey();
+      const clearedBefore = isCleared(totalsByDay(logsRef.current, p.id).get(day));
       const before = statsFor(logsRef.current, p.id);
       const entry: LogEntry = {
         id: uuid(),
         playerId: p.id,
-        day: dayKey(),
+        day,
         pushups: Math.max(0, Math.round(pushups)),
         abs: Math.max(0, Math.round(abs)),
         at: new Date().toISOString(),
+        ...(late ? { late: true } : {}),
       };
       commitLogs([...logsRef.current, entry]);
       const after = statsFor(logsRef.current, p.id);
-      const clearedNow = !isCleared(before.today) && isCleared(after.today);
+      const clearedNow = !clearedBefore && isCleared(totalsByDay(logsRef.current, p.id).get(day));
       if (clearedNow && p.groupCode) {
         // Queue the rival alert; the sync sends it now, or once back online today.
-        metaRef.current.pendingAlertDay = entry.day;
+        if (late) metaRef.current.pendingLateDay = day;
+        else metaRef.current.pendingAlertDay = day;
         store.saveMeta(metaRef.current).then(() => sync());
       } else {
         sync();
       }
-      return { clearedNow, levelBefore: before.level, levelAfter: after.level, streak: after.streak };
+      return { clearedNow, levelBefore: before.level, levelAfter: after.level, streak: after.streak, late };
     },
     [commitLogs, sync],
   );
 
-  const undoLast = useCallback(async () => {
-    const today = dayKey();
-    const mine = logsRef.current.filter((l) => l.day === today);
-    const last = mine[mine.length - 1];
-    if (!last) return;
-    commitLogs(logsRef.current.filter((l) => l.id !== last.id));
-    sync();
-  }, [commitLogs, sync]);
+  /** Undo the last set logged for today, or the last late set logged for yesterday. */
+  const undoLast = useCallback(
+    async (late = false) => {
+      const day = late ? addDays(dayKey(), -1) : dayKey();
+      const mine = logsRef.current.filter((l) => l.day === day && !!l.late === late);
+      const last = mine[mine.length - 1];
+      if (!last) return;
+      commitLogs(logsRef.current.filter((l) => l.id !== last.id));
+      sync();
+    },
+    [commitLogs, sync],
+  );
 
   const resetEverything = useCallback(async () => {
     await store.resetAll();
@@ -303,6 +336,7 @@ export function useApp() {
     : null;
 
   return {
+    today,
     ready,
     profile,
     logs,

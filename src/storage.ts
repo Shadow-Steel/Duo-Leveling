@@ -35,6 +35,7 @@ export interface Meta {
   lastPublishedAt?: string;
   remindersKey?: string;
   pendingAlertDay?: string;
+  pendingLateDay?: string; // yesterday, cleared late, rival not told yet
 }
 export const loadMeta = () => read<Meta>(K.meta, {});
 export const saveMeta = (m: Meta) => write(K.meta, m);
