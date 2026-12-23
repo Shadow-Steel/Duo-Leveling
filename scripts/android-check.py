@@ -23,8 +23,9 @@ def shot(name):
 
 def dump():
     """The texts on screen with the middle of each."""
-    for _ in range(5):
+    for _ in range(8):
         try:
+            adb('shell', 'rm', '-f', '/sdcard/ui.xml')  # a failed dump would leave the old one
             adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
             xml = adb('exec-out', 'cat', '/sdcard/ui.xml').decode()
             xml = xml[xml.index('<?xml') :]
