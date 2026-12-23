@@ -63,7 +63,9 @@ function DayDetail({ day, today, people }: { day: string; today: string; people:
               <Text style={styles.detailReps}>{reps}</Text>
               <Text style={[styles.detailMark, { color: done ? colors.success : colors.textDim }]}>{mark}</Text>
             </View>
-            {extras.length ? <Text style={styles.detailMore}>Also: {extras.map(extraText).join(', ')}</Text> : null}
+            {extras.length ? (
+              <Text style={styles.detailMore}>{extras.map((e) => `+ ${extraText(e)}`).join('\n')}</Text>
+            ) : null}
             {note ? <Text style={styles.detailMore}>“{note}”</Text> : null}
           </View>
         );

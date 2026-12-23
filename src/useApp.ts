@@ -338,11 +338,13 @@ export function useApp() {
   );
 
   const addExtra = useCallback(
-    (day: string, name: string, unit: Unit, amount: number): LogResult | null => {
+    (day: string, name: string, unit: Unit, amount: number, desc = ''): LogResult | null => {
       const p = profileRef.current;
       if (!p || !name || amount <= 0) return null;
       const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
-      commitExtras([...extrasRef.current, { id: uuid(), day, name, unit, amount, at: new Date().toISOString() }]);
+      const entry: ExtraEntry = { id: uuid(), day, name, unit, amount, at: new Date().toISOString() };
+      if (desc) entry.desc = desc;
+      commitExtras([...extrasRef.current, entry]);
       const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
       sync();
       return {

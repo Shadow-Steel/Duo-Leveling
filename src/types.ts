@@ -33,13 +33,14 @@ export interface LogEntry {
 
 export type Unit = 'reps' | 'sec' | 'min';
 
-/** An optional workout beside the quest (see extras.ts). */
+/** A workout the player defined, beside the quest (see extras.ts). */
 export interface ExtraEntry {
   id: string;
   day: string;
   name: string;
   unit: Unit;
   amount: number;
+  desc?: string; // variation, added weight...
   at: string;
 }
 
@@ -49,7 +50,7 @@ export interface Note {
 }
 export type Notes = Record<string, Note>; // by day
 
-export type SharedExtra = [name: string, amount: number, unit: Unit];
+export type SharedExtra = [name: string, amount: number, unit: Unit, desc?: string];
 
 /**
  * What each phone publishes about itself to the party. It is a full snapshot,

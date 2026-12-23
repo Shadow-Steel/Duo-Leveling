@@ -1,19 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
-import {
-  Animated,
-  Linking,
-  Platform,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ring } from '../components/Ring';
+import { ClearedOverlay } from '../components/ClearedOverlay';
+import { Workouts } from '../components/Workouts';
 import { Bar, GlowButton, Label, Stepper, SystemWindow } from '../components/ui';
 import { ABS_GOAL, PUSHUP_GOAL } from '../config';
 import {
@@ -119,52 +110,6 @@ function Counter({
         </View>
       </View>
     </View>
-  );
-}
-
-export function ClearedOverlay({ result, onClose }: { result: LogResult | null; onClose: () => void }) {
-  const scale = useRef(new Animated.Value(0.6)).current;
-  const fade = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!result) return;
-    scale.setValue(0.6);
-    fade.setValue(0);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    Animated.parallel([
-      Animated.spring(scale, { toValue: 1, friction: 5, useNativeDriver: true }),
-      Animated.timing(fade, { toValue: 1, duration: 300, useNativeDriver: true }),
-    ]).start();
-  }, [result, scale, fade]);
-  const leveled = result && result.levelAfter > result.levelBefore;
-  return (
-    <Modal transparent visible={!!result} animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose}>
-        <Animated.View style={{ opacity: fade, transform: [{ scale }], width: '100%' }}>
-          <SystemWindow title="NOTIFICATION">
-            {result?.clearedNow ? (
-              <>
-                <Text style={styles.overlayBig}>{result.late ? 'YESTERDAY RECOVERED' : 'QUEST CLEARED'}</Text>
-                <Text style={styles.overlayLine}>Reward: +50 bonus XP</Text>
-                <Text style={styles.overlayLine}>
-                  Streak: {result.streak} day{result.streak === 1 ? '' : 's'}
-                </Text>
-              </>
-            ) : null}
-            {leveled ? (
-              <>
-                <Text style={[styles.overlayBig, { color: colors.gold, marginTop: result?.clearedNow ? 16 : 0 }]}>
-                  LEVEL UP!
-                </Text>
-                <Text style={styles.overlayLine}>
-                  Level {result!.levelBefore} → {result!.levelAfter}
-                </Text>
-              </>
-            ) : null}
-            <Text style={[styles.overlayLine, { color: colors.textDim, marginTop: 16 }]}>Tap to continue</Text>
-          </SystemWindow>
-        </Animated.View>
-      </Pressable>
-    </Modal>
   );
 }
 
@@ -411,6 +356,8 @@ export function Quest({ app }: { app: AppModel }) {
           ) : null}
         </SystemWindow>
 
+        <Workouts app={app} day={today} />
+
         <SystemWindow title="YOUR WEEK">
           <WeekDots days={totalsByDay(app.logs, profile.id)} color={colors.glow} />
           <Text style={styles.streak}>
@@ -451,7 +398,9 @@ export function Quest({ app }: { app: AppModel }) {
               </Text>
               {r.late?.includes(yesterday) ? <Text style={styles.lateTag}>Yesterday was logged late</Text> : null}
               {r.extras?.[today] ? (
-                <Text style={styles.also}>Also today: {r.extras[today].map(extraText).join(', ')}</Text>
+                <Text style={styles.also}>
+                  {['Extra workouts today', ...r.extras[today].map(extraText)].join('\n')}
+                </Text>
               ) : null}
               {r.notes?.[today] ? <Text style={styles.also}>“{r.notes[today]}”</Text> : null}
               <WeekDots days={daysOf(r)} color={colors.rival} />
@@ -521,14 +470,4 @@ const styles = StyleSheet.create({
   topic: { color: colors.textDim, fontFamily: mono, fontSize: 11 },
   seen: { color: colors.textDim, fontSize: 11, textAlign: 'right', marginTop: 8 },
   syncErr: { color: colors.danger, textAlign: 'center', fontSize: 12 },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', padding: 24 },
-  overlayBig: {
-    color: colors.success,
-    fontFamily: mono,
-    fontSize: 28,
-    fontWeight: '900',
-    textAlign: 'center',
-    letterSpacing: 3,
-  },
-  overlayLine: { color: colors.text, textAlign: 'center', fontSize: 16, marginTop: 6 },
 });

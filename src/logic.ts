@@ -1,7 +1,7 @@
 import { ABS_GOAL, PUSHUP_GOAL } from './config';
 import { clearedDaysOf, encodeSeason, seasonFor } from './season';
 import { extraXp, summarise } from './extras';
-import { ExtraEntry, LogEntry, Notes, PlayerState } from './types';
+import { ExtraEntry, LogEntry, Notes, PlayerState, SharedExtra } from './types';
 
 export interface DayTotal {
   pushups: number;
@@ -219,12 +219,16 @@ function utf8Length(s: string): number {
 function withJournal(state: PlayerState, extras: ExtraEntry[], notes: Notes, today: string): PlayerState {
   let out = state;
   const tryAdd = (next: PlayerState) => {
-    if (utf8Length(JSON.stringify(next)) <= MAX_BYTES) out = next;
+    const fits = utf8Length(JSON.stringify(next)) <= MAX_BYTES;
+    if (fits) out = next;
+    return fits;
   };
+  const addExtras = (d: string, list: SharedExtra[]) =>
+    !list.length || tryAdd({ ...out, extras: { ...out.extras, [d]: list } });
   for (let i = 0; i < SHARE_DAYS; i++) {
     const d = addDays(today, -i);
-    const list = summarise(extras, d);
-    if (list.length) tryAdd({ ...out, extras: { ...out.extras, [d]: list } });
+    // Too long with descriptions? Then share the workouts without them.
+    if (!addExtras(d, summarise(extras, d))) addExtras(d, summarise(extras, d, false));
     const note = notes[d];
     if (note?.shared && note.text.trim()) tryAdd({ ...out, notes: { ...out.notes, [d]: note.text.trim() } });
   }
