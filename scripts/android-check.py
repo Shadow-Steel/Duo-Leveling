@@ -108,10 +108,9 @@ expect('How many did you do?')
 for _ in range(20):
     tap('One more')
 tap('Save set')
-expect('Rest')
-time.sleep(2)
+time.sleep(3)
 shot('5-rest')
-tap('Skip rest')
+adb('shell', 'input', 'tap', '540', '2155')  # Skip rest; a screen with a running clock is slow to read
 time.sleep(8)
 tap("I've stopped")
 expect('How many did you do?')

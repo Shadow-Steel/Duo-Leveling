@@ -294,16 +294,15 @@ function RestScreen({
   // Counted against the clock, so it stays right when the phone sleeps or another app is open.
   const [end, setEnd] = useState(() => Date.now() + seconds * 1000);
   const [full, setFull] = useState(seconds);
-  const [now, setNow] = useState(() => Date.now());
-  const left = Math.max(0, Math.ceil((end - now) / 1000));
+  const [left, setLeft] = useState(seconds);
   const spoken = useRef(-1);
   const over = useRef(false);
   const ring = useRef(0);
 
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 200);
+    const id = setInterval(() => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 200);
     return () => clearInterval(id);
-  }, []);
+  }, [end]);
   useEffect(() => {
     if (left > 3 || spoken.current === left || over.current) return;
     spoken.current = left;
@@ -321,21 +320,19 @@ function RestScreen({
 
   const choose = (s: number) => {
     if (over.current) return;
-    const t = Date.now();
     spoken.current = -1;
-    setNow(t);
-    setEnd(t + s * 1000);
+    setLeft(s);
+    setEnd(Date.now() + s * 1000);
     setFull(s);
     onChoose(s);
   };
   const add = (d: number) => {
     if (over.current) return;
     const total = clamp(full + d, REST);
-    const t = Date.now();
     const rest = Math.max(5, Math.min(REST.max, left + d));
     spoken.current = -1;
-    setNow(t);
-    setEnd(t + rest * 1000);
+    setLeft(rest);
+    setEnd(Date.now() + rest * 1000);
     setFull(Math.max(total, rest));
     onChoose(total);
   };
