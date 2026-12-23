@@ -1,7 +1,7 @@
 """Record the coach's words into src/flow/voice.clips.ts. Only needed when the words or the voice change.
 
 Uses Kokoro 82M, a free voice model (Apache 2.0): `pip install onnxruntime numpy`, plus ffmpeg.
-    python scripts/make-voice.py kokoro.onnx config.json voices/bm_george.bin
+    python scripts/make-voice.py kokoro.onnx config.json voices/am_fenrir.bin
 """
 import base64
 import json
@@ -13,19 +13,20 @@ import numpy as np
 import onnxruntime
 
 OUT = pathlib.Path(__file__).parent.parent / 'src/flow/voice.clips.ts'
-# Kokoro reads sounds, not spelling. These are British; no real person's voice is copied.
+# Kokoro reads sounds, not spelling. The voice is a stock one; no real person's is copied.
 WORDS = {
-    'get ready': 'ɡɛt ɹˈɛdi.',
-    'down': 'dˈWn.',
-    'up': 'ˈʌp.',
-    '5': 'fˈIv.',
-    '4': 'fˈɔː.',
-    '3': 'θɹˈiː.',
-    '2': 'tˈuː.',
-    '1': 'wˈʌn.',
+    'get ready': 'ɡɛt ɹˈɛdi!',
+    'down': 'dˈWn!',
+    'up': 'ˈʌp!',
+    '5': 'fˈIv!',
+    '4': 'fˈɔɹ!',
+    '3': 'θɹˈi!',
+    '2': 'tˈu!',
+    '1': 'wˈʌn!',
 }
 RATE = 24000
-SPEED = 1.2  # brisk enough for the fastest pace
+SPEED = 0.9
+PITCH = 1.06  # a little younger and brighter; it also shortens the words
 
 model, config, voice = sys.argv[1:]
 session = onnxruntime.InferenceSession(model, providers=['CPUExecutionProvider'])
@@ -40,13 +41,13 @@ def record(sounds):
     # Start right at the word: silence before it would make the coach late.
     loud = np.where(np.abs(sound) > 0.02 * np.abs(sound).max())[0]
     sound = sound[max(0, loud[0] - 120) : loud[-1] + 900]
+    sound = np.interp(np.arange(0, len(sound), PITCH), np.arange(len(sound)), sound)
     sound = sound / np.abs(sound).max() * 0.95
     fade = np.linspace(1, 0, 400)
     sound[-400:] *= fade
     cmd = f'ffmpeg -v error -f f32le -ar {RATE} -ac 1 -i - -af acompressor=threshold=-18dB:ratio=3:attack=3:makeup=2'
-    # Clean and close, with a trace of a metal room: a butler inside a suit of armour.
-    cmd += ',highpass=f=80,equalizer=f=3000:t=q:w=1:g=3,aecho=0.9:0.9:14|23:0.12|0.07'
-    cmd += ',volume=1.7,alimiter=limit=0.95:level=0 -c:a libopus -b:a 40k -f ogg -'
+    # Bright and punchy, like a battle cry.
+    cmd += ',highpass=f=90,equalizer=f=2800:t=q:w=1:g=3,volume=1.4,alimiter=limit=0.95:level=0 -c:a libopus -b:a 40k -f ogg -'
     out = subprocess.run(cmd.split(), input=sound.astype('<f4').tobytes(), capture_output=True, check=True)
     return base64.b64encode(out.stdout).decode()
 
