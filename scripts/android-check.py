@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from xml.etree import ElementTree
 
 APP = 'com.duoleveling.app'
 SCREENS = Path('screens')
@@ -26,18 +27,18 @@ def dump():
         try:
             adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml')
             xml = adb('exec-out', 'cat', '/sdcard/ui.xml').decode()
+            xml = xml[xml.index('<?xml') :]
             break
-        except subprocess.CalledProcessError:
+        except (subprocess.CalledProcessError, ValueError):
             time.sleep(1)  # a moving screen can't be read
     else:
         return []
     out = []
-    for node in re.findall(r'<node [^>]*>', xml):
-        text = re.search(r' text="([^"]*)"', node)[1] or re.search(r'content-desc="([^"]*)"', node)[1]
-        text = text.replace('&apos;', "'")
-        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
-        if text:
-            out.append((text, (x1 + x2) // 2, (y1 + y2) // 2))
+    for node in ElementTree.fromstring(xml).iter('node'):
+        text = node.get('text') or node.get('content-desc') or node.get('hint')
+        box = list(map(int, re.findall(r'-?\d+', node.get('bounds', ''))))
+        if text and len(box) == 4:
+            out.append((text, (box[0] + box[2]) // 2, (box[1] + box[3]) // 2))
     return out
 
 

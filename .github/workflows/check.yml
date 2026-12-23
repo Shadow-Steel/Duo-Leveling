@@ -57,3 +57,17 @@ jobs:
         with:
           name: android-screens
           path: screens
+      - name: Small copies in the log
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for f in sorted(glob.glob('screens/*.png')):
+              im = Image.open(f).convert('RGB')
+              im.thumbnail((420, 940))
+              out = io.BytesIO()
+              im.save(out, 'JPEG', quality=70)
+              print('SCREEN', f, base64.b64encode(out.getvalue()).decode())
+          PY
