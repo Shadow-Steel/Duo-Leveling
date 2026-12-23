@@ -12,6 +12,8 @@ Dark "system window" look, levels, E to S ranks, streaks, and a head-to-head wit
 - **Progress**: STATUS tab shows level, rank, streak, best streak, totals, a 14-day chart and head-to-head.
 - **Season**: each calendar year from 2027 is a season. The QUEST tab shows the day number, days cleared and who is ahead.
   Days before 1 January 2027 are the warm-up.
+- **Journal**: log other workouts (squats, plank, running, your own) for up to 100 bonus XP a day, and write a note for any day.
+  Notes stay on your phone unless you choose to share one with your rival.
 - **Calendar**: every day for both players, plus a year map. Tap a day to see the reps.
 - **Perfect blocks**: a badge for clearing every day of a two-month block (STATUS tab).
 - Works offline; your stats are shared again once you're back online.

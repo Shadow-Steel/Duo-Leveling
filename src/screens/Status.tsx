@@ -146,7 +146,10 @@ function Blocks({ mine, rival, year }: { mine: Block[]; rival?: { name: string; 
 export function Status({ app }: { app: AppModel }) {
   const profile = app.profile!;
   const { today } = app;
-  const me = useMemo(() => statsFor(app.logs, profile.id, today), [app.logs, profile.id, today]);
+  const me = useMemo(
+    () => statsFor(app.logs, profile.id, today, app.extras),
+    [app.logs, app.extras, profile.id, today],
+  );
   const rival = app.group.players[0];
   const them = useMemo(() => (rival ? statsFromState(rival, today) : null), [rival, today]);
   const myDays = useMemo(() => totalsByDay(app.logs, profile.id), [app.logs, profile.id]);

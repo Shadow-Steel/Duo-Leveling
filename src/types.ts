@@ -31,6 +31,26 @@ export interface LogEntry {
   late?: boolean; // logged the day after
 }
 
+export type Unit = 'reps' | 'sec' | 'min';
+
+/** An optional workout beside the quest (see extras.ts). */
+export interface ExtraEntry {
+  id: string;
+  day: string;
+  name: string;
+  unit: Unit;
+  amount: number;
+  at: string;
+}
+
+export interface Note {
+  text: string;
+  shared: boolean; // the rival may read it; otherwise it never leaves this phone
+}
+export type Notes = Record<string, Note>; // by day
+
+export type SharedExtra = [name: string, amount: number, unit: Unit];
+
 /**
  * What each phone publishes about itself to the party. It is a full snapshot,
  * so a missed message never matters: the next one replaces it.
@@ -47,6 +67,8 @@ export interface PlayerState {
   pre: number; // cleared-day run that ends just before the oldest day in `days`
   late?: string[]; // recent days that were only cleared by logging late
   season?: { y: number; bits: string }; // every cleared day of season `y` (see season.ts)
+  extras?: Record<string, SharedExtra[]>; // other workouts of the last few days
+  notes?: Record<string, string>; // shared notes of the last few days
   tot: { p: number; a: number; c: number; best: number; xp: number };
 }
 

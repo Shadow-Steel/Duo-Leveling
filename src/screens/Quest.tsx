@@ -29,6 +29,7 @@ import {
   totalsByDay,
 } from '../logic';
 import { clearedDaysOf, clearedFromState, countBetween, leadLine, seasonFor } from '../season';
+import { extraText } from '../extras';
 import { needsHomeScreenInstall } from '../notifications';
 import { prettyCode } from '../ids';
 import { ntfyAppLink, ntfyWebLink } from '../relay';
@@ -121,7 +122,7 @@ function Counter({
   );
 }
 
-function ClearedOverlay({ result, onClose }: { result: LogResult | null; onClose: () => void }) {
+export function ClearedOverlay({ result, onClose }: { result: LogResult | null; onClose: () => void }) {
   const scale = useRef(new Animated.Value(0.6)).current;
   const fade = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -274,7 +275,10 @@ function SeasonCard({ app }: { app: AppModel }) {
 export function Quest({ app }: { app: AppModel }) {
   const profile = app.profile!;
   const { today } = app;
-  const me = useMemo(() => statsFor(app.logs, profile.id, today), [app.logs, profile.id, today]);
+  const me = useMemo(
+    () => statsFor(app.logs, profile.id, today, app.extras),
+    [app.logs, app.extras, profile.id, today],
+  );
   const rivals = app.group.players;
 
   // Yesterday can be filled in late, as long as this player had already started by then.
@@ -446,6 +450,10 @@ export function Quest({ app }: { app: AppModel }) {
                 {done ? '✓ CLEARED TODAY' : 'Not cleared yet'}
               </Text>
               {r.late?.includes(yesterday) ? <Text style={styles.lateTag}>Yesterday was logged late</Text> : null}
+              {r.extras?.[today] ? (
+                <Text style={styles.also}>Also today: {r.extras[today].map(extraText).join(', ')}</Text>
+              ) : null}
+              {r.notes?.[today] ? <Text style={styles.also}>“{r.notes[today]}”</Text> : null}
               <WeekDots days={daysOf(r)} color={colors.rival} />
               <Text style={styles.seen}>Last update {timeAgo(r.at)}</Text>
             </SystemWindow>
@@ -490,6 +498,7 @@ const styles = StyleSheet.create({
   ringBig: { color: colors.text, fontSize: 28, fontWeight: '800' },
   ringSmall: { color: colors.textDim, fontFamily: mono, fontSize: 10 },
   lateNote: { color: colors.textDim, fontSize: 12, lineHeight: 17, marginTop: 8 },
+  also: { color: colors.text, fontSize: 13, lineHeight: 18, marginTop: 8 },
   lateTag: { color: colors.gold, fontSize: 12, textAlign: 'center', marginTop: 4 },
   questSub: { color: colors.textDim, fontSize: 13, marginBottom: 14 },
   goalRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },

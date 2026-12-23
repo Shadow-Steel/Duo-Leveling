@@ -1,6 +1,7 @@
 import { ABS_GOAL, PUSHUP_GOAL } from './config';
 import { clearedDaysOf, encodeSeason, seasonFor } from './season';
-import { LogEntry, PlayerState } from './types';
+import { extraXp, summarise } from './extras';
+import { ExtraEntry, LogEntry, Notes, PlayerState } from './types';
 
 export interface DayTotal {
   pushups: number;
@@ -158,7 +159,7 @@ export function rankFor(level: number): Rank {
   return { letter: r.letter, title: r.title };
 }
 
-export function statsFor(logs: LogEntry[], playerId: string, today = dayKey()): Stats {
+export function statsFor(logs: LogEntry[], playerId: string, today = dayKey(), extras: ExtraEntry[] = []): Stats {
   const days = totalsByDay(logs, playerId);
   let totalPushups = 0;
   let totalAbs = 0;
@@ -168,7 +169,7 @@ export function statsFor(logs: LogEntry[], playerId: string, today = dayKey()): 
     totalAbs += t.abs;
     if (isCleared(t)) clearedDays++;
   }
-  const xp = xpFor(days);
+  const xp = xpFor(days) + extraXp(extras);
   const lv = levelFromXp(xp);
   return {
     totalPushups,
@@ -201,20 +202,51 @@ export function weekTotals(days: Map<string, DayTotal>, today = dayKey()) {
 
 export const WINDOW_DAYS = 60;
 
+// ntfy turns messages over 4096 bytes into attachments, which the other phone would not read.
+const MAX_BYTES = 3900;
+const SHARE_DAYS = 7;
+
+function utf8Length(s: string): number {
+  let n = 0;
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  return n;
+}
+
+/** Add recent extras and shared notes, newest day first, for as long as the snapshot stays small enough. */
+function withJournal(state: PlayerState, extras: ExtraEntry[], notes: Notes, today: string): PlayerState {
+  let out = state;
+  const tryAdd = (next: PlayerState) => {
+    if (utf8Length(JSON.stringify(next)) <= MAX_BYTES) out = next;
+  };
+  for (let i = 0; i < SHARE_DAYS; i++) {
+    const d = addDays(today, -i);
+    const list = summarise(extras, d);
+    if (list.length) tryAdd({ ...out, extras: { ...out.extras, [d]: list } });
+    const note = notes[d];
+    if (note?.shared && note.text.trim()) tryAdd({ ...out, notes: { ...out.notes, [d]: note.text.trim() } });
+  }
+  return out;
+}
+
 /** Build the snapshot this phone publishes about its player. Stays well under ntfy's 4 KB limit. */
 export function buildState(
   me: { id: string; name: string; abExercise: string },
   topic: string,
   logs: LogEntry[],
   today = dayKey(),
+  extras: ExtraEntry[] = [],
+  notes: Notes = {},
 ): PlayerState {
   const all = totalsByDay(logs, me.id);
   const windowStart = addDays(today, -(WINDOW_DAYS - 1));
   const days: Record<string, [number, number]> = {};
   for (const [d, t] of all) if (d >= windowStart && d <= today) days[d] = [t.pushups, t.abs];
-  const s = statsFor(logs, me.id, today);
+  const s = statsFor(logs, me.id, today, extras);
   const { year } = seasonFor(today);
-  return {
+  const state: PlayerState = {
     v: 1,
     id: me.id,
     name: me.name,
@@ -228,6 +260,7 @@ export function buildState(
     pre: runEndingAt(all, addDays(windowStart, -1)).n,
     tot: { p: s.totalPushups, a: s.totalAbs, c: s.clearedDays, best: s.best, xp: s.xp },
   };
+  return withJournal(state, extras, notes, today);
 }
 
 export function daysOf(state: PlayerState): Map<string, DayTotal> {

@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { GroupState, LogEntry, Profile } from './types';
+import { ExtraEntry, GroupState, LogEntry, Notes, Profile } from './types';
 
 const K = {
   profile: 'duolvl.profile.v1',
   logs: 'duolvl.logs.v1',
+  extras: 'duolvl.extras.v1',
+  notes: 'duolvl.notes.v1',
   group: 'duolvl.group.v2',
   meta: 'duolvl.meta.v1',
 };
@@ -24,6 +26,12 @@ export const saveProfile = (p: Profile) => write(K.profile, p);
 
 export const loadLogs = () => read<LogEntry[]>(K.logs, []);
 export const saveLogs = (l: LogEntry[]) => write(K.logs, l);
+
+export const loadExtras = () => read<ExtraEntry[]>(K.extras, []);
+export const saveExtras = (e: ExtraEntry[]) => write(K.extras, e);
+
+export const loadNotes = () => read<Notes>(K.notes, {});
+export const saveNotes = (n: Notes) => write(K.notes, n);
 
 export const emptyGroup: GroupState = { players: [], lastSync: null };
 export const loadGroup = () => read<GroupState>(K.group, emptyGroup);
