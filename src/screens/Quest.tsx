@@ -1,7 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useMemo, useState } from 'react';
-import * as Clipboard from 'expo-clipboard';
-import { Linking, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ring } from '../components/Ring';
 import { DuelCard, LeagueCard } from '../components/Duel';
 import { Workouts } from '../components/Workouts';
@@ -13,7 +12,6 @@ import { ABS_GOAL, PUSHUP_GOAL } from '../config';
 import { addDays, dayKey, isCleared, totalsByDay } from '../logic';
 import { clearedDaysOf, clearedFromState, countBetween, leadLine, seasonFor } from '../season';
 import { needsHomeScreenInstall } from '../notifications';
-import { ntfyAppLink } from '../relay';
 import { colors, display, displayBold } from '../theme';
 import { FORMS } from '../fx/engine';
 import { FxView } from '../fx/FxView';
@@ -49,7 +47,6 @@ function Counter({
 }
 
 function AlertsCard({ app }: { app: AppModel }) {
-  const [copied, setCopied] = useState(false);
   if (needsHomeScreenInstall())
     return (
       <SystemWindow title="Install" accent={colors.gold}>
@@ -60,39 +57,7 @@ function AlertsCard({ app }: { app: AppModel }) {
         </Text>
       </SystemWindow>
     );
-  if (Platform.OS === 'web') return <PushCard app={app} />;
-  const p = app.profile!;
-  if (p.alertsSetUp || !app.myTopic) return null;
-  const topic = app.myTopic;
-  return (
-    <SystemWindow title="Alerts" accent={colors.gold}>
-      <Text style={styles.news}>Get your party alerts with ntfy</Text>
-      <Text style={styles.questSub}>
-        Party alerts arrive through the free ntfy app (no sign-up). Install "ntfy" from the Play Store, then tap the
-        button below. Your daily reminder comes from this app itself.
-      </Text>
-      <GlowButton label="Open ntfy" small color={colors.gold} onPress={() => Linking.openURL(ntfyAppLink(topic))} />
-      <Pressable
-        onPress={() => {
-          Clipboard.setStringAsync(topic);
-          setCopied(true);
-        }}
-        style={{ marginTop: 10 }}
-      >
-        <Text style={styles.topic}>
-          {copied ? 'Copied: ' : 'Your topic (tap to copy): '}
-          {topic}
-        </Text>
-      </Pressable>
-      <GlowButton
-        label="Done, I'm subscribed"
-        small
-        outline
-        onPress={() => app.updateProfile({ alertsSetUp: true })}
-        style={{ marginTop: 10 }}
-      />
-    </SystemWindow>
-  );
+  return <PushCard app={app} />;
 }
 
 /** The headline: which day it is, how many are cleared, and who is in front. */
@@ -374,6 +339,5 @@ const styles = StyleSheet.create({
   undo: { color: colors.textDim, fontSize: 13, textDecorationLine: 'underline' },
   streak: { color: colors.text, textAlign: 'center', marginTop: 14, fontSize: 15 },
   news: { color: colors.text, fontSize: 16, fontWeight: '600', marginBottom: 4 },
-  topic: { color: colors.textDim, fontFamily: display, fontSize: 11 },
   syncErr: { color: colors.danger, textAlign: 'center', fontSize: 12 },
 });

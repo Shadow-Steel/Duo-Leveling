@@ -262,7 +262,6 @@ function withJournal(state: PlayerState, extras: ExtraEntry[], notes: Notes, tod
 /** Build the snapshot this phone publishes about its player. */
 export function buildState(
   me: { id: string; name: string; abExercise: string; joinedAt?: string },
-  topic: string,
   logs: LogEntry[],
   today = dayKey(),
   extras: ExtraEntry[] = [],
@@ -280,7 +279,6 @@ export function buildState(
     id: me.id,
     name: me.name,
     ab: me.abExercise,
-    topic,
     at: new Date().toISOString(),
     today,
     days,

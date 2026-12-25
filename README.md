@@ -40,18 +40,17 @@ Dark "system window" look, levels, E to S ranks, player stats, a coach that talk
   it. On recovery days the party sees the word Recovery, not why.
 - Each phone shares a small summary of its reps and stats through the **party relay** in `relay/`, a free Cloudflare Worker
   that the owner of this repository runs. The 10-character party code is the secret that keeps your party private.
-- iPhones get alerts and reminders straight from the relay. Android gets party alerts through the free **ntfy** app, and its
-  reminder from the app itself.
+- The relay sends alerts as web push: to the iPhone's Home Screen app, and to the browser on Android. Android's reminder comes
+  from the app itself, the iPhone's from the relay.
 - **GitHub** (this repository) builds the Android app and hosts the iPhone web version for free.
 
 ## Install
 
 ### Android
-1. Install **ntfy** from the Play Store.
-2. Download the app: https://github.com/Shadow-Steel/Duo-Leveling/releases/latest/download/duo-leveling.apk and open it.
+1. Download the app: https://github.com/Shadow-Steel/Duo-Leveling/releases/latest/download/duo-leveling.apk and open it.
    If asked, allow your browser to "install unknown apps".
-3. Open Duo Leveling, enter your name, choose **Create party**, and send the party code to your friends.
-4. On the Quest screen tap **Open ntfy** (this subscribes ntfy to your alerts), then **Done, I'm subscribed**.
+2. Open Duo Leveling, enter your name, choose **Create party**, and send the party code to your friends.
+3. On the Quest screen tap **Turn on alerts**. Your browser opens; allow notifications there.
 
 That was the only download: from then on the app updates itself (see below).
 
@@ -73,7 +72,7 @@ That was the only download: from then on the app updates itself (see below).
 
 ## For developers
 Expo SDK 58 / React Native, TypeScript. `npm install`, then `npx expo start`.
-`EXPO_PUBLIC_RELAY_URL` and `EXPO_PUBLIC_NTFY_URL` point the app at another relay or ntfy server.
+`EXPO_PUBLIC_RELAY_URL` and `EXPO_PUBLIC_APP_URL` point the app at another relay or web version.
 The relay is one Worker with a Durable Object per party. Cloudflare deploys `relay/` on every push to `main`;
 `cd relay && npm install && npm test` runs it locally.
 `scripts/make-voice.py` and `scripts/make-lines.py` record the coach's words and sentences for Android.

@@ -6,7 +6,6 @@ import { build } from 'esbuild';
 import { Miniflare, Response as MfResponse } from 'miniflare';
 
 const sent = []; // everything the relay posts to the outside
-let ntfyStatus = 200;
 let pushStatus = 201;
 const bundle = await build({ entryPoints: ['worker.js'], bundle: true, format: 'esm', write: false, external: ['cloudflare:workers'] });
 const mf = new Miniflare({
@@ -16,7 +15,7 @@ const mf = new Miniflare({
   durableObjects: { PARTY: { className: 'Party', useSQLite: true }, KEYS: { className: 'Keys', useSQLite: true } },
   async outboundService(req) {
     sent.push({ url: req.url, headers: req.headers, body: Buffer.from(await req.arrayBuffer()) });
-    return new MfResponse('', { status: req.url.includes('ntfy.sh') ? ntfyStatus : pushStatus });
+    return new MfResponse('', { status: pushStatus });
   },
 });
 const post = async (path, body) => {
@@ -24,8 +23,7 @@ const post = async (path, body) => {
   return { status: res.status, ...(await res.json()) };
 };
 const person = (name) => {
-  const id = randomUUID();
-  return { id, name, topic: `duolvl-ABCDEFGHJK-${id.slice(0, 8)}` };
+  return { id: randomUUID(), name };
 };
 const phone = () => {
   const ecdh = createECDH('prime256v1');
@@ -59,18 +57,26 @@ test('ten members see each other, the eleventh is refused, and a place frees up'
   assert.equal((await post('/p/ZZZZZZZZZZ/sync', { id: party[0].id, rev: 0 })).members.length, 0);
 });
 
-test('alerts reach iPhones by web push and Android through ntfy, once', async () => {
-  const [me, android, iphone] = ['Me', 'Android', 'iPhone'].map(person);
+test('alerts reach phones by web push, once', async () => {
+  const [me, android, iphone, silent] = ['Me', 'Android', 'iPhone', 'Silent'].map(person);
   const { sub, open } = phone();
+  const chrome = phone();
+  chrome.sub.endpoint = `https://fcm.googleapis.com/fcm/send/${randomUUID()}`;
+  for (const p of [me, android, silent]) await post('/p/TESTPARTY2/sync', { id: p.id, state: p, rev: 0, push: null });
   const push = { sub, tz: 'Africa/Johannesburg', hour: 18, minute: 0 };
-  for (const p of [me, android]) await post('/p/TESTPARTY2/sync', { id: p.id, state: p, rev: 0, push: null });
   await post('/p/TESTPARTY2/sync', { id: iphone.id, state: iphone, rev: 0, push });
+  // The Android app publishes; its browser turns the alerts on, and later syncs of the app leave them on.
+  await post('/p/TESTPARTY2/sync', { id: android.id, rev: 0, push: { sub: chrome.sub, tz: 'Africa/Johannesburg' } });
+  assert.equal((await post('/p/TESTPARTY2/sync', { id: android.id, state: android, rev: 0 })).alerts, true);
+  assert.equal((await post('/p/TESTPARTY2/sync', { id: silent.id, rev: 0 })).alerts, false);
   sent.length = 0;
   const news = { id: me.id, key: 'clear-2026-12-25', title: 'Me cleared', body: '20 pushups' };
-  assert.deepEqual((await post('/p/TESTPARTY2/alert', news)).failed, []);
+  assert.equal((await post('/p/TESTPARTY2/alert', news)).failed, 0);
   assert.equal(sent.length, 2);
   const apple = sent.find((s) => s.url === sub.endpoint);
-  assert.deepEqual(open(apple.body), { title: 'Me cleared', body: '20 pushups', tag: 'clear-2026-12-25' });
+  const google = sent.find((s) => s.url === chrome.sub.endpoint);
+  assert.deepEqual(open(apple.body), { title: 'Me cleared', body: '20 pushups', tag: 'clear-2026-12-25', app: false });
+  assert.equal(chrome.open(google.body).app, true);
   const { key } = await (await mf.dispatchFetch('http://relay/key')).json();
   const [, jwt, k] = apple.headers.get('authorization').match(/^vapid t=([^,]+), k=(.+)$/);
   assert.equal(k, key);
@@ -82,18 +88,21 @@ test('alerts reach iPhones by web push and Android through ntfy, once', async ()
   assert.equal(JSON.parse(Buffer.from(claims, 'base64url')).aud, 'https://web.push.apple.com');
   await post('/p/TESTPARTY2/alert', news);
   assert.equal(sent.length, 2, 'not told twice');
-  ntfyStatus = 429;
-  const next = { ...news, key: 'next' };
-  for (const again of [1, 2]) assert.deepEqual((await post('/p/TESTPARTY2/alert', next)).failed, [android.topic], `try ${again}`);
-  assert.deepEqual((await post('/p/TESTPARTY2/alert', { ...next, direct: true })).failed, [android.topic]);
-  assert.deepEqual((await post('/p/TESTPARTY2/alert', next)).failed, [], 'an Android sender posts it itself');
-  ntfyStatus = 200;
-  pushStatus = 410; // the iPhone unsubscribed, so it falls back to ntfy next time
+  pushStatus = 500;
+  assert.equal((await post('/p/TESTPARTY2/alert', { ...news, key: 'next' })).failed, 2);
+  pushStatus = 201;
+  sent.length = 0;
+  assert.equal((await post('/p/TESTPARTY2/alert', { ...news, key: 'next' })).failed, 0);
+  assert.equal(sent.length, 2, 'a failed alert is sent again');
+  assert.equal((await post('/p/TESTPARTY2/test', { id: android.id })).ok, true);
+  assert.equal((await post('/p/TESTPARTY2/test', { id: silent.id })).ok, false);
+  pushStatus = 410; // the phones unsubscribed
   await post('/p/TESTPARTY2/alert', { ...news, key: 'third' });
   pushStatus = 201;
   sent.length = 0;
   await post('/p/TESTPARTY2/alert', { ...news, key: 'fourth' });
-  assert.ok(sent.every((s) => s.url.startsWith('https://ntfy.sh/')) && sent.length === 2);
+  assert.equal(sent.length, 0);
+  assert.equal((await post('/p/TESTPARTY2/sync', { id: android.id, rev: 0 })).alerts, false);
 });
 
 test('outsiders and bad requests are refused', async () => {

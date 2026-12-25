@@ -14,7 +14,7 @@ export function uuid(): string {
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no look-alikes (0/O, 1/I/L)
 export const CODE_LENGTH = 10;
 
-// The party code doubles as the password for the party's relay topics,
+// The party code doubles as the password for the party's place on the relay,
 // so it is long enough that nobody can guess it (31^10 ≈ 800 trillion).
 export function groupCode(): string {
   let s = '';

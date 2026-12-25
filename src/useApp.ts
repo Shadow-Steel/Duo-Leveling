@@ -4,7 +4,7 @@ import { groupCode as newGroupCode, normalizeCode, uuid } from './ids';
 import { CoachData, emptyCoach } from './coach/data';
 import { MAX_REST_DAYS, needsRest, restDays, swapFor, updateRest } from './coach/injury';
 import { addDays, buildState, dayKey, DayTotal, isCleared, statsFor, statsFromState, totalsByDay } from './logic';
-import { cancelDailyReminder, localReminders, scheduleDailyReminder } from './notifications';
+import { cancelDailyReminder, scheduleDailyReminder } from './notifications';
 import { pushSubscription } from './push';
 import * as relay from './relay';
 import * as store from './storage';
@@ -115,15 +115,7 @@ export function useApp() {
         if (pushKey !== (meta.pushKey ?? null)) body.push = push;
         let hash: string | undefined;
         if (p.groupCode) {
-          const mine = buildState(
-            p,
-            relay.personalTopic(code, p.id),
-            logsRef.current,
-            today,
-            extrasRef.current,
-            notesRef.current,
-            restRef(),
-          );
+          const mine = buildState(p, logsRef.current, today, extrasRef.current, notesRef.current, restRef());
           hash = JSON.stringify({ ...mine, at: '' });
           if (hash !== meta.lastPublishedHash) body.state = mine;
         }
@@ -155,17 +147,13 @@ export function useApp() {
           players: [...merged.values()],
           lastSync: new Date().toISOString(),
           rev: reply.rev < body.rev ? 0 : reply.rev,
+          alerts: reply.alerts,
         });
       }
 
       if (p.groupCode) {
-        const tell = async (key: string, title: string, body: string) => {
-          const failed = await relay.alertParty(p.groupCode!, p.id, key, title, body);
-          // The relay shares its address with others, so ntfy.sh can turn it away. An Android phone then posts the
-          // alert itself. A website may not, so it asks the relay again at the next sync.
-          if (localReminders) for (const topic of failed) await relay.sendAlert(topic, title, body).catch(() => {});
-          return localReminders || !failed.length;
-        };
+        const tell = (key: string, title: string, body: string) =>
+          relay.alertParty(p.groupCode!, p.id, key, title, body);
         // Tell the party if I cleared today and that alert hasn't gone out yet.
         if (meta.pendingAlertDay === today) {
           const s = statsFor(logsRef.current, p.id, today, [], restRef());
@@ -312,7 +300,7 @@ export function useApp() {
         const groupCode = resolveCode(mode, code);
         if (groupCode && groupCode === p.groupCode) return null; // already in it
         const joinedAt = groupCode ? new Date().toISOString() : undefined;
-        commitProfile({ ...p, groupCode, joinedAt, alertsSetUp: false });
+        commitProfile({ ...p, groupCode, joinedAt });
         commitGroup(store.emptyGroup);
         metaRef.current = { leaving: p.groupCode ?? metaRef.current.leaving };
         await store.saveMeta(metaRef.current);
@@ -479,8 +467,6 @@ export function useApp() {
     setGroup(store.emptyGroup);
   }, []);
 
-  const myTopic = profile?.groupCode ? relay.personalTopic(profile.groupCode, profile.id) : null;
-
   return {
     today,
     ready,
@@ -495,7 +481,6 @@ export function useApp() {
     syncing,
     syncError,
     news,
-    myTopic,
     clearNews: () => setNews(null),
     sync,
     onboard,
