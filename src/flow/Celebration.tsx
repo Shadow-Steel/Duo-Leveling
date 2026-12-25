@@ -91,6 +91,7 @@ function Cleared({ result, abs, onNext }: { result: LogResult; abs: string; onNe
     later(() => setOpen(true), 1500);
   }, []);
   const { pushups, abs: reps } = result.day;
+  const [upper, core] = result.swap ?? ['pushups', abs];
   return (
     <Stage fx={fx} scene={() => ({})} shake={shake}>
       {() => (
@@ -103,8 +104,8 @@ function Cleared({ result, abs, onNext }: { result: LogResult; abs: string; onNe
                 </Text>
                 <CountUp to={pushups * 2 + reps + 50} />
                 <Text style={styles.sub}>XP earned</Text>
-                <Line label={`${pushups} pushups`} value={pushups * 2} />
-                <Line label={`${reps} ${abs.toLowerCase()}`} value={reps} />
+                <Line label={`${pushups} ${upper.toLowerCase()}`} value={pushups * 2} />
+                <Line label={`${reps} ${core.toLowerCase()}`} value={reps} />
                 <Line label="Daily bonus" value={50} />
                 <GlowButton label="Continue" onPress={onNext} style={{ marginTop: 14 }} />
               </SystemWindow>
@@ -189,7 +190,7 @@ function Duo({ step, onNext }: { step: Of<'duo'>; onNext: () => void }) {
   const form = FORMS[step.form];
   useEffect(() => {
     if (calm) return setBorn(true);
-    if (step.rival) {
+    if (step.members.length) {
       later(() => fx.current?.play('fuse', [FUSE_MS - 60, 0.5, 0.42]), 60);
       later(() => fx.current?.play('bolts', [300, 0.5, 0.42, 120]), 700);
       later(() => fx.current?.play('bolts', [300, 0.5, 0.42, 150]), 1050);
@@ -202,7 +203,7 @@ function Duo({ step, onNext }: { step: Of<'duo'>; onNext: () => void }) {
         fx.current?.play('burst', [0.5, 0.42, form.a[0], 60]);
         quake();
       },
-      step.rival ? FUSE_MS : 300,
+      step.members.length ? FUSE_MS : 300,
     );
   }, [calm]);
   const scene = ({ k }: { k: number }): StageScene =>
@@ -218,7 +219,7 @@ function Duo({ step, onNext }: { step: Of<'duo'>; onNext: () => void }) {
             <Text style={[styles.after, { color: form.h[2] }]}>
               {step.newForm ? `New form: ${form.name}` : `${form.name} form`}
             </Text>
-            <Text style={styles.sub}>{step.rival ? `You and ${step.rival}, side by side` : 'Your streak'}</Text>
+            <Text style={styles.sub}>{step.members.length ? step.members.length === 1 ? `You and ${step.members[0]}, side by side` : 'Your party streak' : 'Your streak'}</Text>
             <GlowButton label="Continue" onPress={onNext} style={styles.button} />
           </Animated.View>
         ) : null

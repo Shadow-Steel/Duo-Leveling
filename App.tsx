@@ -4,10 +4,13 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Celebration } from './src/flow/Celebration';
-import { FlowContext } from './src/flow/context';
+import { CoachPage, FlowContext } from './src/flow/context';
 import { say } from './src/flow/speech';
 import { VoicePlayer } from './src/flow/VoicePlayer';
 import { Train } from './src/flow/Train';
+import { alertsVisit } from './src/push';
+import { AlertsPage } from './src/screens/AlertsPage';
+import { Coach } from './src/screens/Coach';
 import { Calendar } from './src/screens/Calendar';
 import { Journal } from './src/screens/Journal';
 import { Onboarding } from './src/screens/Onboarding';
@@ -19,14 +22,17 @@ import { useAppUpdate } from './src/updates';
 import { useApp } from './src/useApp';
 import { useGame } from './src/useGame';
 
-type Tab = 'quest' | 'journal' | 'calendar' | 'status' | 'settings';
+type Tab = 'quest' | 'coach' | 'journal' | 'calendar' | 'status' | 'settings';
 const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'quest', label: 'Quest', icon: '⚔' },
+  { key: 'coach', label: 'Coach', icon: '✦' },
   { key: 'journal', label: 'Journal', icon: '✎' },
   { key: 'calendar', label: 'Calendar', icon: '▦' },
   { key: 'status', label: 'Status', icon: '◆' },
   { key: 'settings', label: 'System', icon: '⚙' },
 ];
+
+const visit = alertsVisit();
 
 export default function App() {
   const app = useApp();
@@ -35,6 +41,7 @@ export default function App() {
   const [fontsLoaded, fontError] = useFonts({ ChakraPetch_600SemiBold, ChakraPetch_700Bold });
   const [training, setTraining] = useState(false);
   const [tab, setTab] = useState<Tab>('quest');
+  const [coachPage, setCoachPage] = useState<CoachPage>('Today');
   const step = training ? undefined : game.steps[0];
   const covered = training || !!step;
   const flow = useMemo(
@@ -42,6 +49,10 @@ export default function App() {
       ...game,
       covered,
       openStatus: () => setTab('status'),
+      openCoach: (page: CoachPage = 'Today') => {
+        setCoachPage(page);
+        setTab('coach');
+      },
       train: () => {
         say('Get ready'); // iPhones only allow speech that starts from a tap
         setTraining(true);
@@ -52,6 +63,7 @@ export default function App() {
 
   let body: React.ReactNode;
   if (!app.ready || !(fontsLoaded || fontError)) body = <ActivityIndicator color={colors.glow} style={{ flex: 1 }} />;
+  else if (visit) body = <AlertsPage {...visit} />;
   else if (!app.profile) body = <Onboarding app={app} />;
   else
     body = (
@@ -67,6 +79,7 @@ export default function App() {
         ) : null}
         <View style={{ flex: 1 }}>
           {tab === 'quest' && <Quest app={app} />}
+          {tab === 'coach' && <Coach app={app} page={coachPage} setPage={setCoachPage} />}
           {tab === 'journal' && <Journal app={app} />}
           {tab === 'calendar' && <Calendar app={app} />}
           {tab === 'status' && <Status app={app} />}
@@ -121,6 +134,6 @@ const styles = StyleSheet.create({
   },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 10 },
   tabIcon: { color: colors.textDim, fontSize: 18 },
-  tabLabel: { color: colors.textDim, fontFamily: display, fontSize: 12, marginTop: 2 },
+  tabLabel: { color: colors.textDim, fontFamily: display, fontSize: 11, marginTop: 2 },
   active: { color: colors.glow, textShadowColor: colors.glow, textShadowRadius: 8 },
 });

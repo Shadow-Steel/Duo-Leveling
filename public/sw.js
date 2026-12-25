@@ -60,8 +60,35 @@ async function asset(e) {
 }
 
 self.addEventListener('fetch', (e) => {
-  // Only this app's own files. Sync and alerts go to ntfy and must never be cached.
+  // Only this app's own files. Syncing with the relay must never be cached.
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
   if (e.request.mode === 'navigate') e.respondWith(page(e));
   else if (/\/(_expo|assets)\//.test(e.request.url)) e.respondWith(asset(e));
+});
+
+// Alerts and reminders from the party relay. iPhones stop delivering them if one isn't shown.
+self.addEventListener('push', (e) => {
+  let news = {};
+  try {
+    news = e.data.json();
+  } catch {}
+  e.waitUntil(
+    self.registration.showNotification(news.title || 'Duo Leveling', {
+      body: news.body || '',
+      tag: news.tag,
+      icon: 'pwa-192.png',
+      badge: 'pwa-192.png',
+      data: { app: !!news.app },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  if (e.notification.data?.app) return; // for the Android app, which a browser can't open by itself
+  e.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((open) => (open[0] ? open[0].focus() : self.clients.openWindow(self.registration.scope))),
+  );
 });

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CoachData, emptyCoach } from './coach/data';
 import { DuelHistory } from './duo';
 import { ExtraEntry, GroupState, LogEntry, Notes, Profile } from './types';
 
@@ -12,6 +13,7 @@ const K = {
   duels: 'duolvl.duels.v1',
   seen: 'duolvl.seen.v1',
   training: 'duolvl.training.v1',
+  coach: 'duolvl.coach.v1',
 };
 
 async function read<T>(key: string, fallback: T): Promise<T> {
@@ -44,10 +46,10 @@ export const saveGroup = (g: GroupState) => write(K.group, g);
 /** Bookkeeping for the relay: what was last published, alerts not yet sent, etc. */
 export interface Meta {
   lastPublishedHash?: string;
-  lastPublishedAt?: string;
-  remindersKey?: string;
+  pushKey?: string; // the reminder and subscription the relay knows (web version only)
   pendingAlertDay?: string;
-  pendingLateDay?: string; // yesterday, cleared late, rival not told yet
+  pendingLateDay?: string; // yesterday, cleared late, party not told yet
+  leaving?: string; // code of a party that hasn't heard yet that this player left
 }
 export const loadMeta = () => read<Meta>(K.meta, {});
 export const saveMeta = (m: Meta) => write(K.meta, m);
@@ -71,6 +73,9 @@ export interface TrainingPrefs {
 }
 export const loadTraining = () => read<TrainingPrefs>(K.training, { pace: 2.5, rest: 120, voice: true });
 export const saveTraining = (t: TrainingPrefs) => write(K.training, t);
+
+export const loadCoach = async () => ({ ...emptyCoach, ...(await read<Partial<CoachData>>(K.coach, {})) });
+export const saveCoach = (c: CoachData) => write(K.coach, c);
 
 export async function resetAll() {
   await AsyncStorage.multiRemove(Object.values(K));

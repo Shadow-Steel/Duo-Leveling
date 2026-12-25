@@ -12,7 +12,7 @@ Notifications.setNotificationHandler({
   }),
 });
 
-/** The app (Android/iPhone build) schedules its own daily reminder; the web version uses ntfy instead. */
+/** The app (Android/iPhone build) schedules its own daily reminder; the web version gets one from the relay. */
 export const localReminders = true;
 export const needsHomeScreenInstall = () => false;
 
@@ -31,20 +31,24 @@ async function ensurePermission(): Promise<boolean> {
   return asked.granted;
 }
 
-/** Replace the daily reminder with one at the chosen time. Runs entirely on the phone. */
-export async function scheduleDailyReminder(hour: number, minute: number) {
-  const ok = await ensurePermission();
-  if (!ok) return false;
+export async function cancelDailyReminder() {
   const pending = await Notifications.getAllScheduledNotificationsAsync();
   await Promise.all(
     pending
       .filter((n) => n.content.data?.tag === REMINDER_TAG)
       .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
   );
+}
+
+/** Replace the daily reminder with one at the chosen time. Runs entirely on the phone. */
+export async function scheduleDailyReminder(hour: number, minute: number) {
+  const ok = await ensurePermission();
+  if (!ok) return false;
+  await cancelDailyReminder();
   await Notifications.scheduleNotificationAsync({
     content: {
       title: '[SYSTEM] Daily Quest has arrived',
-      body: '20 pushups and 30 ab reps await. Complete the quest to keep your streak.',
+      body: 'Your quest is waiting. Clear it to keep your streak.',
       data: { tag: REMINDER_TAG },
     },
     trigger: {

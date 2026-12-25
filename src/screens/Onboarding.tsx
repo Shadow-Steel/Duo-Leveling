@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui';
+import { MAX_MEMBERS } from '../config';
 import { CODE_LENGTH, normalizeCode } from '../ids';
 import { colors, display } from '../theme';
 import { AB_EXERCISES, AbExercise } from '../types';
@@ -59,11 +60,11 @@ export function GroupPicker({
   return (
     <View>
       <View style={styles.row}>
-        <Chip label="Create group" active={mode === 'create'} onPress={() => setMode('create')} />
+        <Chip label="Create party" active={mode === 'create'} onPress={() => setMode('create')} />
         <Chip label="Join with code" active={mode === 'join'} onPress={() => setMode('join')} />
         {allowSolo ? <Chip label="Solo" active={mode === 'solo'} onPress={() => setMode('solo')} /> : null}
       </View>
-      {mode === 'create' ? <Text style={styles.note}>You'll get a party code to send to your friend.</Text> : null}
+      {mode === 'create' ? <Text style={styles.note}>You'll get a party code to send to your friends. A party has room for {MAX_MEMBERS}.</Text> : null}
       {mode === 'join' ? (
         <TextInput
           value={code}
@@ -119,7 +120,7 @@ export function Onboarding({ app }: { app: AppModel }) {
           <TextInput
             value={name}
             onChangeText={setName}
-            placeholder="Name your rival will see"
+            placeholder="Name your party will see"
             placeholderTextColor={colors.textDim}
             maxLength={20}
             style={styles.input}

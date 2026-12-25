@@ -1,9 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { DuelArena, DuoCard } from '../components/Duel';
+import { DuelArena, DuoCard, LeagueCard } from '../components/Duel';
+import { StatsCard } from '../components/Radar';
 import { Trophies } from '../components/Trophies';
-import { Bar, Label, RankBadge, SystemWindow } from '../components/ui';
-import { duelsWon } from '../duo';
+import { Bar, Label, MemberPicker, RankBadge, SystemWindow } from '../components/ui';
 import { useFlow } from '../flow/context';
 import { daysOf, lastNDays, parseDay, statsFromState, Stats, weekTotals } from '../logic';
 import { Block, blocksFor, clearedDaysOf, clearedFromState, seasonFor } from '../season';
@@ -149,7 +149,10 @@ function Blocks({ mine, rival, year }: { mine: Block[]; rival?: { name: string; 
 export function Status({ app }: { app: AppModel }) {
   const profile = app.profile!;
   const { today } = app;
-  const { me, myDays, rival, duo, duel, duels, trophies, covered } = useFlow();
+  const { me, myDays, others, rival: opponent, duo, duel, league, won, trophies, covered } = useFlow();
+  // Who the comparisons below are with: this week's opponent until the player picks someone.
+  const [picked, setPicked] = useState<string | null>(null);
+  const rival = others.find((o) => o.id === picked) ?? opponent;
   const them = useMemo(() => (rival ? statsFromState(rival, today) : null), [rival, today]);
   const theirDays = useMemo(() => (rival ? daysOf(rival) : null), [rival]);
   const myWeek = weekTotals(myDays, today);
@@ -165,14 +168,23 @@ export function Status({ app }: { app: AppModel }) {
       contentContainerStyle={styles.scroll}
       refreshControl={<RefreshControl refreshing={app.syncing} onRefresh={app.sync} tintColor={colors.glow} />}
     >
+      <StatsCard app={app} />
       <Sheet name={profile.name} s={me} color={colors.glow} />
 
-      {rival && duel ? <DuelArena duel={duel} rival={rival.name} won={duelsWon(duels)} covered={covered} /> : null}
-      <DuoCard duo={duo} rival={rival?.name} />
+      {opponent && duel ? (
+        <>
+          {league.length > 2 ? (
+            <LeagueCard league={league} me={profile.id} duel={duel} rival={opponent.name} />
+          ) : null}
+          <DuelArena duel={duel} rival={opponent.name} won={won} covered={covered} league={league.length > 2} />
+        </>
+      ) : null}
+      <DuoCard duo={duo} members={others.length + 1} />
       <Trophies trophies={trophies} />
 
       {rival && them && theirWeek ? (
         <SystemWindow title="Head to head" accent={colors.rival}>
+          <MemberPicker members={others} value={rival.id} onChange={setPicked} />
           <View style={styles.h2hRow}>
             <Text style={[styles.h2hName, { color: colors.glow, textAlign: 'left' }]}>{profile.name}</Text>
             <Text style={styles.h2hLabel}>vs</Text>

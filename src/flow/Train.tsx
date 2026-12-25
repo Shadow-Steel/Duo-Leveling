@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { swapFor } from '../coach/injury';
 import { GlowButton } from '../components/ui';
 import { ABS_GOAL, PUSHUP_GOAL } from '../config';
 import { FxHandle } from '../fx/types';
@@ -67,7 +68,8 @@ export function Train({
     saveTraining(next);
   };
 
-  const label = (m: Mode) => (m === 'push' ? 'Pushups' : app.profile!.abExercise);
+  const [upper, core] = swapFor(app.coach.injury, app.profile!.abExercise) ?? ['Pushups', app.profile!.abExercise];
+  const label = (m: Mode) => (m === 'push' ? upper : core);
   // Still short of the quest: the goal is what is left. Otherwise it is a full bonus set.
   const goal = left[mode] || (mode === 'push' ? PUSHUP_GOAL : ABS_GOAL);
 

@@ -1,16 +1,25 @@
 import { ABS_GOAL, PUSHUP_GOAL } from './config';
 import { FORMS } from './fx/engine';
-import { addDays, DayTotal, daysOf, isCleared, Stats, weekStart, WINDOW_DAYS } from './logic';
+import { addDays, dayKey, DayTotal, daysOf, RestDays, Stats, weekStart, WINDOW_DAYS } from './logic';
 import { blocksFor, clearedDaysOf, clearedFromState, countBetween, seasonFor } from './season';
 import { PlayerState } from './types';
 
-// ---- Duo streak: days in a row that both players cleared ------------------------------
+// ---- Party streak: days in a row that enough of the party cleared ---------------------
 
-export interface DuoStreak {
+export interface PartyStreak {
   days: number;
-  today: boolean; // both have cleared today
+  today: boolean; // today already counts
   form: number; // power-up form of the streak fighter (index into FORMS)
+  done: number; // members who cleared today
+  of: number; // members who count today
+  need: number; // clears needed today
 }
+
+/** Two thirds of the party. With two members that is both. */
+export const neededOf = (members: number) => Math.ceil((2 * members) / 3);
+
+/** A phone that hasn't shared anything for this long stops counting, so one lost phone can't end the streak. */
+const SILENT_DAYS = 7;
 
 export const formFor = (days: number) =>
   Math.max(
@@ -18,22 +27,57 @@ export const formFor = (days: number) =>
     FORMS.findLastIndex((f) => days >= f.n),
   );
 
-/** Every cleared day we know of for the rival, including the run just before their 60-day window. */
-function rivalCleared(st: PlayerState): Set<string> {
+export interface Me {
+  days: Map<string, DayTotal>;
+  rest: RestDays;
+  joined?: string; // ISO time
+}
+
+/** Every cleared day we know of for another member, including the run just before their 60-day window. */
+function clearedBy(st: PlayerState): Set<string> {
   const out = clearedFromState(st);
   const windowStart = addDays(st.today, -(WINDOW_DAYS - 1));
-  for (let i = 1; i <= st.pre; i++) out.add(addDays(windowStart, -i));
+  const rest = new Set(st.rest);
+  for (let i = 1, left = st.pre; left > 0; i++) {
+    const d = addDays(windowStart, -i);
+    if (rest.has(d)) continue;
+    out.add(d);
+    left--;
+  }
   return out;
 }
 
-/** Without a rival, the player's own streak powers the fighter. */
-export function duoStreak(mine: Map<string, DayTotal>, rival: PlayerState | undefined, today: string): DuoStreak {
-  const me = clearedDaysOf(mine);
-  const them = rival ? rivalCleared(rival) : me;
-  const both = (d: string) => me.has(d) && them.has(d);
+const joinedDay = (iso?: string) => (iso ? dayKey(new Date(iso)) : '');
+
+/** Someone training alone powers the fighter with their own streak. */
+export function partyStreak(me: Me, others: PlayerState[], today: string): PartyStreak {
+  const party = [
+    { cleared: clearedDaysOf(me.days), rest: me.rest, from: joinedDay(me.joined), until: '9999' },
+    ...others.map((o) => ({
+      cleared: clearedBy(o),
+      rest: new Set(o.rest) as RestDays,
+      from: joinedDay(o.joined),
+      until: addDays(o.today, SILENT_DAYS),
+    })),
+  ];
+  const on = (day: string) => {
+    // Without others there is no party to join: every day counts.
+    const members = others.length ? party.filter((p) => p.from <= day && day <= p.until) : party;
+    // Someone who clears on a day off still counts.
+    const training = members.filter((p) => !p.rest.has(day) || p.cleared.has(day));
+    const done = training.filter((p) => p.cleared.has(day)).length;
+    const need = neededOf(training.length);
+    const alone = others.length > 0 && members.length < 2;
+    return { done, need, of: training.length, met: need > 0 && done >= need && !alone, off: !alone && need === 0 };
+  };
+  const now = on(today);
   let days = 0;
-  for (let d = both(today) ? today : addDays(today, -1); both(d); d = addDays(d, -1)) days++;
-  return { days, today: both(today), form: formFor(days) };
+  for (let d = now.met ? today : addDays(today, -1); ; d = addDays(d, -1)) {
+    const { met, off } = on(d);
+    if (met) days++;
+    else if (!off) break;
+  }
+  return { days, today: now.met, form: formFor(days), done: now.done, of: now.of, need: now.need };
 }
 
 // ---- Weekly duel: up to 100 points a day for quest progress, Monday to Sunday --------
@@ -63,6 +107,31 @@ export function duelLine(d: Duel, name: string): string {
   return gap > 0 ? `You lead ${by}.` : `${name} leads ${by}.`;
 }
 
+// ---- Weekly league: everyone's points this week, highest first -----------------------
+
+export interface LeagueRow {
+  id: string;
+  name: string;
+  points: number;
+}
+
+export function leagueFor(me: LeagueRow, others: PlayerState[], monday: string): LeagueRow[] {
+  const rows = others.map((o) => {
+    const days = daysOf(o);
+    let points = 0;
+    for (let i = 0; i < 7; i++) points += dayPoints(days.get(addDays(monday, i)));
+    return { id: o.id, name: o.name, points };
+  });
+  // Equal points: the others in a fixed order, so every phone shows the same table.
+  return [me, ...rows].sort((a, b) => b.points - a.points || (a.id < b.id ? -1 : 1));
+}
+
+/** This week's beam battle: the player one place above, or below for whoever leads. */
+export function neighbourOf(league: LeagueRow[], id: string): string | undefined {
+  const i = league.findIndex((r) => r.id === id);
+  return (league[i - 1] ?? league[i + 1])?.id;
+}
+
 /** Results of finished duels, by rival and by the Monday they started. */
 export type DuelHistory = Record<string, Record<string, [mine: number, theirs: number]>>;
 
@@ -74,7 +143,8 @@ export function settleDuels(history: DuelHistory, mine: Map<string, DayTotal>, r
   let out = history;
   for (const r of rivals) {
     const theirs = daysOf(r);
-    const known = [...theirs.keys()].sort()[0];
+    const first = [...theirs.keys()].sort()[0];
+    const known = first && [first, joinedDay(r.joined)].sort()[1]; // weeks before they joined don't count
     const windowStart = addDays(r.today, -(WINDOW_DAYS - 1));
     const now = r.today < today ? r.today : today;
     for (let w = addDays(weekStart(now), -7); known && w >= windowStart && addDays(w, 6) >= known; w = addDays(w, -7)) {
@@ -88,8 +158,19 @@ export function settleDuels(history: DuelHistory, mine: Map<string, DayTotal>, r
   return out;
 }
 
-export const duelsWon = (history: DuelHistory) =>
-  Object.values(history).reduce((n, weeks) => n + Object.values(weeks).filter(([a, b]) => a > b).length, 0);
+/** Finished weeks in which this player beat everyone. A week waits until every active member's result is in. */
+export function weeksWon(history: DuelHistory, others: PlayerState[], today: string): number {
+  const active = others
+    .filter((o) => addDays(o.today, SILENT_DAYS) >= today)
+    .map((o) => ({ id: o.id, from: [joinedDay(o.joined), Object.keys(o.days).sort()[0] ?? '9999'].sort()[1] }));
+  let won = 0;
+  for (const w of new Set(Object.values(history).flatMap((weeks) => Object.keys(weeks)))) {
+    const results = Object.values(history).flatMap((weeks) => (weeks[w] ? [weeks[w]] : []));
+    const waiting = active.some((o) => o.from <= addDays(w, 6) && !history[o.id]?.[w]);
+    if (!waiting && results.every(([mine, theirs]) => mine > theirs)) won++;
+  }
+  return won;
+}
 
 // ---- Trophies -------------------------------------------------------------------------
 
@@ -100,9 +181,8 @@ export interface Trophy {
   earned: boolean;
 }
 
-export function trophiesFor(mine: Map<string, DayTotal>, s: Stats, history: DuelHistory): Trophy[] {
+export function trophiesFor(mine: Map<string, DayTotal>, s: Stats, won: number): Trophy[] {
   const cleared = clearedDaysOf(mine);
-  const won = duelsWon(history);
   const years = [...new Set([...cleared].map((d) => d.slice(0, 4)))];
   const block = years.some((y) => blocksFor(cleared, `${y}-12-31`).some((b) => b.state === 'complete'));
   const year = years.some((y) => {
@@ -113,11 +193,11 @@ export function trophiesFor(mine: Map<string, DayTotal>, s: Stats, history: Duel
     { id: 'first', name: 'First clear', how: 'Clear your first quest', earned: s.clearedDays >= 1 },
     { id: 'streak7', name: '7-day streak', how: 'Clear 7 days in a row', earned: s.best >= 7 },
     { id: 'push1000', name: '1,000 pushups', how: 'Do 1,000 pushups in total', earned: s.totalPushups >= 1000 },
-    { id: 'duel1', name: 'Duel won', how: 'Win a weekly duel', earned: won >= 1 },
+    { id: 'duel1', name: 'Week won', how: 'Finish a week first in your party', earned: won >= 1 },
     { id: 'streak30', name: '30-day streak', how: 'Clear 30 days in a row', earned: s.best >= 30 },
     { id: 'block', name: 'Perfect block', how: 'Clear every day of a two-month block', earned: block },
     { id: 'streak100', name: '100-day streak', how: 'Clear 100 days in a row', earned: s.best >= 100 },
-    { id: 'duel10', name: '10 duels won', how: 'Win 10 weekly duels', earned: won >= 10 },
+    { id: 'duel10', name: '10 weeks won', how: 'Finish 10 weeks first in your party', earned: won >= 10 },
     { id: 'year', name: 'Full year', how: 'Clear every day of a season', earned: year },
   ];
 }

@@ -1,10 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
 import React, { useState } from 'react';
-import { Linking, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui';
+import { PushCard } from '../components/PushCard';
+import { MAX_MEMBERS } from '../config';
 import { confirmDestructive } from '../confirm';
 import { normalizeCode, prettyCode } from '../ids';
-import { ntfyAppLink, ntfyWebLink } from '../relay';
 import { colors, display } from '../theme';
 import type { AppUpdate } from '../updates';
 import { AppModel, JoinMode } from '../useApp';
@@ -59,6 +60,7 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
     setGroupMsg(null);
     const err = await app.changeGroup(mode, code);
     setGroupMsg(err ?? 'Party updated.');
+    if (err) return;
     setCode('');
   };
 
@@ -117,7 +119,10 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
                 style={{ flex: 1 }}
               />
             </View>
-            <Text style={styles.note}>Members: {[p.name, ...app.group.players.map((x) => x.name)].join(', ')}</Text>
+            <Text style={styles.note}>
+              {app.group.players.length + 1} of {MAX_MEMBERS} members:{' '}
+              {[p.name, ...app.group.players.map((x) => x.name)].join(', ')}
+            </Text>
           </>
         ) : (
           <Text style={styles.note}>You're training solo.</Text>
@@ -138,45 +143,13 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
         </View>
       </SystemWindow>
 
-      {app.myTopic ? (
-        <SystemWindow title="Alerts" accent={colors.gold}>
-          <Text style={styles.noteTop}>
-            Alerts arrive through the free ntfy app. Subscribe to this topic in ntfy (the buttons do it for you):
-          </Text>
-          <Text style={styles.topic}>{app.myTopic}</Text>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <GlowButton
-              label="ntfy app"
-              small
-              color={colors.gold}
-              onPress={() => Linking.openURL(ntfyAppLink(app.myTopic!))}
-              style={{ flex: 1 }}
-            />
-            <GlowButton
-              label="ntfy web"
-              small
-              outline
-              color={colors.gold}
-              onPress={() => Linking.openURL(ntfyWebLink(app.myTopic!))}
-              style={{ flex: 1 }}
-            />
-          </View>
-          <GlowButton
-            label="Copy topic"
-            small
-            outline
-            color={colors.gold}
-            onPress={() => Clipboard.setStringAsync(app.myTopic!)}
-            style={{ marginTop: 10 }}
-          />
-        </SystemWindow>
-      ) : null}
+      <PushCard app={app} always />
 
       <UpdateCard update={update} />
 
       <GlowButton label="Erase all data" small outline color={colors.danger} onPress={confirmReset} />
       <Text style={[styles.note, { textAlign: 'center', marginTop: 16 }]}>
-        Duo Leveling · no account. Your history lives on this phone; your party sees your stats.
+        Duo Leveling · no account. Your history, weight, goals and injuries live on this phone. Your party sees your reps and player stats.
         {process.env.EXPO_PUBLIC_BUILD ? ` Build ${process.env.EXPO_PUBLIC_BUILD}.` : ''}
       </Text>
     </ScrollView>
@@ -189,7 +162,6 @@ const styles = StyleSheet.create({
   colon: { color: colors.glow, fontSize: 24, marginHorizontal: 8 },
   input: { color: colors.text, fontSize: 18, borderBottomWidth: 1, borderColor: colors.panelEdge, paddingVertical: 8 },
   code: { color: colors.rival, fontFamily: display, fontSize: 26, letterSpacing: 4, marginVertical: 10 },
-  topic: { color: colors.text, fontFamily: display, fontSize: 13, marginVertical: 10 },
   noteTop: { color: colors.textDim, fontSize: 13, lineHeight: 19 },
   note: { color: colors.textDim, fontSize: 13, lineHeight: 19, marginTop: 10 },
 });

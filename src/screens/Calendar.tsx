@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SystemWindow } from '../components/ui';
+import { MemberPicker, SystemWindow } from '../components/ui';
 import { extraText, summarise } from '../extras';
 import { addDays, daysOf, DayTotal, isCleared, lateDays, parseDay, totalsByDay, weekStart } from '../logic';
 import { clearedDaysOf, clearedFromState, countBetween, daysBetween, Season, seasonFor } from '../season';
@@ -129,7 +129,8 @@ export function Calendar({ app }: { app: AppModel }) {
   const { today, logs, extras, notes, group } = app;
   const profile = app.profile!;
   const season = useMemo(() => seasonFor(today), [today]);
-  const rival = group.players[0];
+  const [picked, setPicked] = useState<string | null>(null);
+  const rival = group.players.find((o) => o.id === picked) ?? group.players[0];
 
   const people = useMemo<Person[]>(() => {
     const mine = totalsByDay(logs, profile.id);
@@ -259,6 +260,11 @@ export function Calendar({ app }: { app: AppModel }) {
             );
           })}
         </View>
+        {group.players.length > 1 ? (
+          <View style={{ marginTop: 12 }}>
+            <MemberPicker members={group.players} value={rival?.id} onChange={setPicked} />
+          </View>
+        ) : null}
         <DayDetail day={selected} today={today} people={people} />
         <Text style={styles.legend}>
           Filled = cleared. Outline = logged a day late.{them ? ` Purple dot = ${them.name} cleared.` : ''}

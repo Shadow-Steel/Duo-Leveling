@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { duelFor, duoStreak, settleDuels, trophiesFor, Trophy, DuelHistory } from './duo';
+import {
+  duelFor,
+  DuelHistory,
+  leagueFor,
+  neighbourOf,
+  partyStreak,
+  settleDuels,
+  trophiesFor,
+  Trophy,
+  weeksWon,
+} from './duo';
 import { addDays, daysOf, statsFor, totalsByDay, weekStart } from './logic';
 import * as store from './storage';
 import { AppModel, LogResult } from './useApp';
@@ -7,20 +17,38 @@ import { AppModel, LogResult } from './useApp';
 export type Step =
   | { kind: 'cleared'; result: LogResult }
   | { kind: 'level'; from: number; to: number }
-  | { kind: 'duo'; days: number; form: number; newForm: boolean; rival?: string }
+  | { kind: 'duo'; days: number; form: number; newForm: boolean; members: string[] }
   | { kind: 'trophies'; trophies: Trophy[] };
 
 const ORDER = ['cleared', 'level', 'duo', 'trophies'];
 
-/** Everything built on top of the logs: duo streak, weekly duel, trophies, and which celebrations are due. */
+/** Everything built on top of the logs: party streak, weekly league, trophies, and which celebrations are due. */
 export function useGame(app: AppModel) {
   const { today, profile } = app;
   const id = profile?.id ?? '';
-  const rival = app.group.players[0];
+  const others = app.group.players;
 
   const myDays = useMemo(() => totalsByDay(app.logs, id), [app.logs, id]);
-  const me = useMemo(() => statsFor(app.logs, id, today, app.extras), [app.logs, app.extras, id, today]);
-  const duo = useMemo(() => duoStreak(myDays, rival, today), [myDays, rival, today]);
+  const me = useMemo(
+    () => statsFor(app.logs, id, today, app.extras, app.rest),
+    [app.logs, app.extras, id, today, app.rest],
+  );
+  const joined = profile?.joinedAt;
+  const streakOn = useCallback(
+    (day: string) => partyStreak({ days: myDays, rest: app.rest, joined }, others, day),
+    [myDays, app.rest, joined, others],
+  );
+  const duo = useMemo(() => streakOn(today), [streakOn, today]);
+  const name = profile?.name ?? '';
+  const league = useMemo(() => {
+    const mine = duelFor(myDays, new Map(), weekStart(today)).mine;
+    return leagueFor({ id, name, points: mine }, others, weekStart(today));
+  }, [myDays, others, today, id, name]);
+  /** The player next to this one in the weekly league: the opponent in the beam battle. */
+  const rival = useMemo(() => {
+    const next = neighbourOf(league, id);
+    return others.find((o) => o.id === next);
+  }, [league, others, id]);
   const duel = useMemo(() => (rival ? duelFor(myDays, daysOf(rival), weekStart(today)) : null), [myDays, rival, today]);
 
   const [saved, setSaved] = useState<{ id: string; duels: DuelHistory; seen: store.Seen } | null>(null);
@@ -36,10 +64,11 @@ export function useGame(app: AppModel) {
   }, [id]);
 
   const duels = useMemo(
-    () => settleDuels(saved?.duels ?? {}, myDays, app.group.players, today),
-    [saved?.duels, myDays, app.group.players, today],
+    () => settleDuels(saved?.duels ?? {}, myDays, others, today),
+    [saved?.duels, myDays, others, today],
   );
-  const trophies = useMemo(() => trophiesFor(myDays, me, duels), [myDays, me, duels]);
+  const won = useMemo(() => weeksWon(duels, others, today), [duels, others, today]);
+  const trophies = useMemo(() => trophiesFor(myDays, me, won), [myDays, me, won]);
 
   const [steps, setSteps] = useState<Step[]>([]);
   const enqueue = useCallback((more: Step[]) => {
@@ -52,13 +81,13 @@ export function useGame(app: AppModel) {
     const due: Step[] = [];
     const seen = { ...saved.seen };
     if (duo.today && seen.duoDay !== today) {
-      const before = duoStreak(myDays, rival, addDays(today, -1));
+      const before = streakOn(addDays(today, -1));
       due.push({
         kind: 'duo',
         days: duo.days,
         form: duo.form,
         newForm: duo.form > before.form,
-        rival: rival?.name,
+        members: others.map((o) => o.name),
       });
       seen.duoDay = today;
     }
@@ -72,7 +101,7 @@ export function useGame(app: AppModel) {
       enqueue(due);
     }
     if (due.length || duels !== saved.duels) setSaved({ id, duels, seen });
-  }, [saved, id, duels, duo, trophies, today, myDays, rival, enqueue]);
+  }, [saved, id, duels, duo, trophies, today, streakOn, others, enqueue]);
 
   const celebrate = useCallback(
     (r: LogResult) => {
@@ -85,7 +114,7 @@ export function useGame(app: AppModel) {
   );
   const next = useCallback(() => setSteps((s) => s.slice(1)), []);
 
-  return { me, myDays, rival, duo, duel, duels, trophies, steps, celebrate, next };
+  return { me, myDays, others, rival, duo, duel, league, won, trophies, steps, celebrate, next };
 }
 
 export type Game = ReturnType<typeof useGame>;

@@ -1,10 +1,11 @@
 // The party relay: a small free Cloudflare Worker that keeps the latest snapshot of every party member,
-// passes on alerts, and reminds iPhones, whose web apps can't set alarms or post to ntfy.sh.
+// passes on alerts as web push, and reminds iPhones, whose web apps can't set alarms.
 //
 // The party code is the secret. Whoever knows it can read and write that party, and nothing else.
 //   GET  /key              public key for web push
-//   POST /p/<CODE>/sync    { id, state?, rev, push? }  -> { rev, members, gone }
-//   POST /p/<CODE>/alert   { id, key, title, body, direct? }  -> { failed: [ntfy topics that still need the alert] }
+//   POST /p/<CODE>/sync    { id, state?, rev, push? }  -> { rev, members, gone, alerts }
+//   POST /p/<CODE>/alert   { id, key, title, body }  -> { failed: how many phones to try again }
+//   POST /p/<CODE>/test    { id }  -> { ok }, after one alert to that player's own phone
 //   POST /p/<CODE>/leave   { id }
 import { DurableObject } from 'cloudflare:workers';
 import { makeKeys, sendPush } from './push.js';
@@ -37,7 +38,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === '/') return new Response('Duo Leveling relay is running.', { headers: CORS });
     if (pathname === '/key') return json({ key: (await env.KEYS.getByName('keys').get()).publicKey });
-    const match = pathname.match(/^\/p\/([A-Z0-9]{8,24})\/(sync|alert|leave)$/);
+    const match = pathname.match(/^\/p\/([A-Z0-9]{8,24})\/(sync|alert|test|leave)$/);
     if (!match || request.method !== 'POST') return refuse(404, 'Not found');
     const raw = await request.text();
     if (raw.length > MAX_BODY) return refuse(413, 'Too large');
@@ -74,7 +75,7 @@ function cleanPush(p) {
     if (url.protocol !== 'https:' || !PUSH_HOSTS.some((h) => h.test(url.hostname))) return null;
     if (!isText(sub.keys.p256dh, 200) || !isText(sub.keys.auth, 100)) return null;
     new Intl.DateTimeFormat('en', { timeZone: tz });
-    if (!(hour >= 0 && hour < 24 && minute >= 0 && minute < 60)) return null;
+    if (hour !== undefined && !(hour >= 0 && hour < 24 && minute >= 0 && minute < 60)) return null;
   } catch {
     return null;
   }
@@ -149,7 +150,7 @@ export class Party extends DurableObject {
       }
       if (push !== undefined) {
         next.push = push && cleanPush(push);
-        next.remindAt = next.push ? nextReminder(now, next.push) : undefined;
+        next.remindAt = next.push?.hour !== undefined ? nextReminder(now, next.push) : undefined;
       }
       members.set(id, next);
       await this.ctx.storage.put(`m:${id}`, next);
@@ -160,6 +161,7 @@ export class Party extends DurableObject {
       rev: top,
       members: changed.filter(([, m]) => !m.gone && m.state).map(([, m]) => m.state),
       gone: changed.filter(([, m]) => m.gone).map(([k]) => k),
+      alerts: !!members.get(id)?.push,
     };
   }
 
@@ -172,7 +174,7 @@ export class Party extends DurableObject {
   }
 
   /** Tells everyone else once. `key` names the news, so a repeated request reaches only those who missed it. */
-  async alert({ id, key, title, body, direct }) {
+  async alert({ id, key, title, body }) {
     if (this.busy()) return { status: 429, error: 'Too many requests, try again in a minute' };
     if (!isText(key, 60) || !isText(title, 200) || !isText(body, 500)) return { status: 400, error: 'Bad alert' };
     const members = await this.members();
@@ -180,38 +182,31 @@ export class Party extends DurableObject {
     const slot = `a:${id}`;
     const last = await this.ctx.storage.get(slot);
     const told = new Set(last?.key === key ? last.told : []);
-    const failed = [];
+    let failed = 0;
     await Promise.all(
       [...members].map(async ([other, m]) => {
         if (other === id || m.gone || !m.state || told.has(other)) return;
-        if (m.push ? await this.push(other, m, { title, body, tag: key }) : await this.ntfy(m.state.topic, title, body))
-          told.add(other);
-        else if (!m.push) {
-          failed.push(m.state.topic);
-          if (direct) told.add(other); // the sender's phone posts these itself; otherwise it asks again later
-        }
+        if (!m.push) return; // turned on later, it hears the next news
+        if (await this.push(other, m, { title, body, tag: key })) told.add(other);
+        else failed++;
       }),
     );
     await this.ctx.storage.put(slot, { key, told: [...told] });
     return { failed };
   }
 
-  async ntfy(topic, title, body) {
-    if (typeof topic !== 'string' || !/^duolvl-[A-Za-z0-9-]{8,60}$/.test(topic)) return true; // nobody to tell
-    const url = `https://ntfy.sh/${topic}?title=${encodeURIComponent(title)}&tags=crossed_swords`;
-    try {
-      const res = await fetch(url, { method: 'POST', body });
-      await res.body?.cancel();
-      return res.ok;
-    } catch {
-      return false;
-    }
+  /** Lets a player check their own alerts. */
+  async test({ id }) {
+    if (this.busy()) return { status: 429, error: 'Too many requests, try again in a minute' };
+    const m = await this.ctx.storage.get(`m:${id}`);
+    const news = { title: '[SYSTEM] Alerts are on', body: 'You will hear when someone clears the quest.', tag: 'test' };
+    return { ok: !!m?.push && (await this.push(id, m, news)) };
   }
 
   async push(id, m, message) {
     try {
       const keys = await this.env.KEYS.getByName('keys').get();
-      const status = await sendPush(m.push.sub, message, keys, 'https://shadow-steel.github.io/Duo-Leveling/');
+      const status = await sendPush(m.push.sub, { ...message, app: m.push.hour === undefined }, keys, 'https://shadow-steel.github.io/Duo-Leveling/');
       if (status === 404 || status === 410) {
         // Read again: a sync may have saved newer data meanwhile.
         const now = (await this.ctx.storage.get(`m:${id}`)) ?? m;

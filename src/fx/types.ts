@@ -12,6 +12,9 @@ export interface Aura {
 export type FxScene =
   | { type: 'quest'; push: number; abs: number }
   | { type: 'fighter'; form: number; awake: boolean }
+  | { type: 'radar'; values: number[]; compare?: number[]; pick: number; from?: Record<string, number> }
+  | { type: 'coach'; talking: boolean }
+  | { type: 'body'; spots: [x: number, y: number, rx: number, ry: number, on: boolean][] }
   | { type: 'beams'; share: number; from?: { share: number } }
   | {
       type: 'stage';
