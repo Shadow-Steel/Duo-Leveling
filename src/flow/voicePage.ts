@@ -17,19 +17,9 @@ const open = () => {
   return ctx.resume();
 };
 window.voice = {
-  async play(text) {
-    voice.stop();
-    const mine = order;
-    // A phone that refuses to play leaves resume() hanging.
-    const slow = setTimeout(() => post('failed'), 1500);
-    await open();
-    clearTimeout(slow);
-    if (mine !== order || !ctx) return;
-    playing = ctx.createBufferSource();
-    playing.buffer = buffers[text];
-    playing.connect(ctx.destination);
-    playing.start();
-  },
+  play: (text) => start(() => buffers[text]),
+  // A whole sentence. The sound output is let go when it ends, unless something else has started.
+  line: (clip) => start(() => decode(clip), () => { post('over'); voice.close(); }),
   stop() {
     order++;
     if (playing) playing.stop();
@@ -41,11 +31,26 @@ window.voice = {
     ctx = null;
   },
 };
+const start = async (sound, onEnd) => {
+  voice.stop();
+  const mine = order;
+  // A phone that refuses to play leaves resume() hanging.
+  const slow = setTimeout(() => post('failed'), 1500);
+  await open();
+  clearTimeout(slow);
+  const buffer = await sound();
+  if (mine !== order || !ctx) return;
+  playing = ctx.createBufferSource();
+  playing.buffer = buffer;
+  playing.connect(ctx.destination);
+  if (onEnd) playing.onended = () => mine === order && onEnd();
+  playing.start();
+};
+const decoder = new OfflineAudioContext(1, 1, 48000);
+const decode = (clip) => decoder.decodeAudioData(Uint8Array.from(atob(clip), (c) => c.charCodeAt(0)).buffer);
 (async () => {
-  const decoder = new OfflineAudioContext(1, 1, 48000);
   await Promise.all(Object.keys(clips).map(async (w) => {
-    const bytes = Uint8Array.from(atob(clips[w]), (c) => c.charCodeAt(0));
-    buffers[w] = await decoder.decodeAudioData(bytes.buffer);
+    buffers[w] = await decode(clips[w]);
   }));
   post('ready');
 })().catch(() => post('failed'));

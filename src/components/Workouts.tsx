@@ -14,22 +14,15 @@ import {
 import { DESC_MAX, EXTRA_XP_CAP, extraXpOn, NAME_MAX, recentWorkouts } from '../extras';
 import { addDays } from '../logic';
 import { colors, display } from '../theme';
-import { ExtraEntry, Unit } from '../types';
+import { guessStats } from '../coach/stats';
+import { ExtraEntry, Stat, STATS, Unit } from '../types';
 import { useFlow } from '../flow/context';
 import { AppModel } from '../useApp';
-import { GlowButton, Label, Stepper, SystemWindow } from './ui';
+import { GlowButton, Label, Pill, Stepper, SystemWindow } from './ui';
 
 const UNITS: Unit[] = ['reps', 'sec', 'min'];
 const AMOUNTS: Record<Unit, number[]> = { reps: [10, 20, 30], sec: [30, 60, 90], min: [10, 20, 30] };
 const RECENT = 6;
-
-function Pill({ label, active, onPress }: { label: string; active?: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={[styles.pill, active && styles.pillActive]}>
-      <Text style={[styles.pillText, active && { color: colors.bg }]}>{label}</Text>
-    </Pressable>
-  );
-}
 
 function WorkoutForm({
   recent,
@@ -37,7 +30,7 @@ function WorkoutForm({
   onClose,
 }: {
   recent: ExtraEntry[];
-  onSave: (name: string, unit: Unit, amount: number, desc: string) => void;
+  onSave: (name: string, unit: Unit, amount: number, desc: string, trains?: Stat[]) => void;
   onClose: () => void;
 }) {
   const [name, setName] = useState('');
@@ -45,11 +38,17 @@ function WorkoutForm({
   const [unit, setUnit] = useState<Unit>('reps');
   const [amount, setAmount] = useState(AMOUNTS.reps[0]);
 
+  // The name decides until the player picks for themselves.
+  const [picked, setPicked] = useState<Stat[] | null>(null);
+  const trains = picked ?? (name.trim() ? guessStats(name, unit) : []);
+  const toggle = (s: Stat) => setPicked(trains.includes(s) ? trains.filter((x) => x !== s) : [...trains, s]);
+
   const refill = (e: ExtraEntry) => {
     setName(e.name);
     setDesc(e.desc ?? '');
     setUnit(e.unit);
     setAmount(e.amount);
+    setPicked(e.trains ?? null);
   };
 
   return (
@@ -95,6 +94,13 @@ function WorkoutForm({
             </View>
           </View>
 
+          <Label>Trains (tap to change)</Label>
+          <View style={[styles.recent, { marginTop: 8, marginBottom: 18 }]}>
+            {STATS.filter((s) => s !== 'Discipline').map((s) => (
+              <Pill key={s} label={s} active={trains.includes(s)} onPress={() => toggle(s)} />
+            ))}
+          </View>
+
           <Label>Description (optional)</Label>
           <TextInput
             value={desc}
@@ -109,7 +115,7 @@ function WorkoutForm({
           <GlowButton
             label="Save workout"
             disabled={!name.trim()}
-            onPress={() => onSave(name.trim(), unit, amount, desc.trim())}
+            onPress={() => onSave(name.trim(), unit, amount, desc.trim(), picked?.length ? picked : undefined)}
           />
           <GlowButton label="Cancel" small outline color={colors.textDim} onPress={onClose} style={{ marginTop: 10 }} />
         </SystemWindow>
@@ -126,9 +132,9 @@ export function Workouts({ app, day }: { app: AppModel; day: string }) {
   const xp = extraXpOn(app.extras, day);
   const canEdit = day >= addDays(app.today, -1);
 
-  const save = (name: string, unit: Unit, amount: number, desc: string) => {
+  const save = (name: string, unit: Unit, amount: number, desc: string, trains?: Stat[]) => {
     setAdding(false);
-    const r = app.addExtra(day, name, unit, amount, desc);
+    const r = app.addExtra(day, name, unit, amount, desc, trains);
     if (r && r.levelAfter > r.levelBefore) celebrate(r);
     else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
   };
@@ -196,9 +202,6 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 18,
   },
-  pill: { borderWidth: 1, borderColor: colors.panelEdge, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10 },
-  pillActive: { backgroundColor: colors.glow, borderColor: colors.glow },
-  pillText: { color: colors.glow, fontFamily: display, fontSize: 14 },
   desc: {
     color: colors.text,
     fontSize: 16,

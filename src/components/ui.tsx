@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import React, { ReactNode, useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { addDays, DayTotal, isCleared, parseDay, weekStart } from '../logic';
 import { colors, display, displayBold, rankColors } from '../theme';
 
 /** The glowing blue "system window" panel used across the app. */
@@ -190,6 +191,70 @@ export function RankBadge({ letter, size = 34, solid }: { letter: string; size?:
   );
 }
 
+export function Pill({ label, active, onPress }: { label: string; active?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!active }}
+      style={[styles.pill, active && styles.pillActive]}
+    >
+      <Text style={[styles.pillText, active && { color: colors.bg }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Choose one member of the party. */
+export function MemberPicker({
+  members,
+  value,
+  onChange,
+}: {
+  members: { id: string; name: string }[];
+  value?: string;
+  onChange: (id: string) => void;
+}) {
+  if (members.length < 2) return null;
+  return (
+    <View style={styles.members}>
+      {members.map((m) => (
+        <Pill key={m.id} label={m.name} active={m.id === value} onPress={() => onChange(m.id)} />
+      ))}
+    </View>
+  );
+}
+
+const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+/** Monday to Sunday: filled when the quest was cleared. */
+export function WeekDots({ days, color, today }: { days: Map<string, DayTotal>; color: string; today: string }) {
+  return (
+    <View style={styles.dots}>
+      {[0, 1, 2, 3, 4, 5, 6]
+        .map((i) => addDays(weekStart(today), i))
+        .map((d) => {
+          const t = days.get(d);
+          const future = d > today;
+          const done = isCleared(t);
+          const partial = !!t && !done;
+          return (
+            <View key={d} style={{ alignItems: 'center', opacity: future ? 0.35 : 1 }}>
+              <View
+                style={[
+                  styles.dot,
+                  { borderColor: color },
+                  done && { backgroundColor: color, shadowColor: color, shadowOpacity: 0.9, shadowRadius: 6 },
+                  partial && { backgroundColor: 'rgba(127,147,181,0.35)' },
+                ]}
+              />
+              <Text style={[styles.dotLabel, d === today && { color }]}>{DOW[parseDay(d).getDay()]}</Text>
+            </View>
+          );
+        })}
+    </View>
+  );
+}
+
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 
 const styles = StyleSheet.create({
@@ -216,6 +281,13 @@ const styles = StyleSheet.create({
   },
   buttonSmall: { minHeight: 44, paddingHorizontal: 12 },
   buttonText: { fontFamily: display, fontSize: 17, textAlign: 'center' },
+  dots: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
+  dot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5 },
+  dotLabel: { color: colors.textDim, fontSize: 11, marginTop: 4, fontFamily: display },
+  members: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  pill: { borderWidth: 1, borderColor: colors.panelEdge, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10 },
+  pillActive: { backgroundColor: colors.glow, borderColor: colors.glow },
+  pillText: { color: colors.glow, fontFamily: display, fontSize: 14 },
   badge: { alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '45deg' }] },
   label: { color: colors.textDim, fontFamily: display, fontSize: 14 },
   big: { color: colors.text, fontSize: 28, fontWeight: '800' },

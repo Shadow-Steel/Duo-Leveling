@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { groupCode as newGroupCode, normalizeCode, uuid } from './ids';
-import { addDays, buildState, dayKey, DayTotal, isCleared, parseDay, statsFor, statsFromState, totalsByDay } from './logic';
-import { localReminders, scheduleDailyReminder } from './notifications';
+import { CoachData, emptyCoach } from './coach/data';
+import { MAX_REST_DAYS, needsRest, restDays, swapFor, updateRest } from './coach/injury';
+import { addDays, buildState, dayKey, DayTotal, isCleared, statsFor, statsFromState, totalsByDay } from './logic';
+import { cancelDailyReminder, localReminders, scheduleDailyReminder } from './notifications';
+import { pushSubscription } from './push';
 import * as relay from './relay';
 import * as store from './storage';
-import { AbExercise, ExtraEntry, GroupState, LogEntry, Notes, PlayerState, Profile, Unit } from './types';
+import { AbExercise, ExtraEntry, GroupState, LogEntry, Notes, PlayerState, Profile, Stat, Swap, Unit } from './types';
 
 export type JoinMode = 'create' | 'join' | 'solo';
 
@@ -16,10 +19,28 @@ export interface LogResult {
   streak: number;
   late: boolean; // the reps were for yesterday
   day: DayTotal; // that day's reps so far
+  swap?: Swap; // it was a recovery quest
 }
 
-const REPUBLISH_MS = 4 * 60 * 60 * 1000; // relay keeps ~12h; re-post well within that
-const reminderSeq = (day: string) => `rem-${day.replace(/-/g, '')}`;
+const listOf = (names: string[]) =>
+  names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/** What the relay needs to remind this phone, if its owner turned alerts on. Android has its own reminders. */
+async function pushSetup(p: Profile, done: string): Promise<relay.PushSetup | null> {
+  const sub = await pushSubscription();
+  if (!sub) return null;
+  return {
+    sub,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    hour: p.reminderHour,
+    minute: p.reminderMinute,
+    done,
+  };
+}
+
+/** Set or silence the phone's own daily reminder: nobody should be called to train while resting an injury. */
+const remind = (p: Profile, c: CoachData) =>
+  (needsRest(c.injury) ? cancelDailyReminder() : scheduleDailyReminder(p.reminderHour, p.reminderMinute)).catch(() => {});
 
 export function useApp() {
   const [today, setToday] = useState(dayKey());
@@ -29,6 +50,7 @@ export function useApp() {
   const [extras, setExtras] = useState<ExtraEntry[]>([]);
   const [notes, setNotes] = useState<Notes>({});
   const [group, setGroup] = useState<GroupState>(store.emptyGroup);
+  const [coach, setCoachState] = useState<CoachData>(emptyCoach);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [news, setNews] = useState<string | null>(null);
@@ -37,6 +59,7 @@ export function useApp() {
   const logsRef = useRef<LogEntry[]>([]);
   const extrasRef = useRef<ExtraEntry[]>([]);
   const notesRef = useRef<Notes>({});
+  const coachRef = useRef<CoachData>(emptyCoach);
   const noteSync = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const profileRef = useRef<Profile | null>(null);
   const groupRef = useRef<GroupState>(store.emptyGroup);
@@ -66,32 +89,8 @@ export function useApp() {
     store.saveGroup(g);
   }, []);
 
-  /** Web only: keep the next 3 days of reminders scheduled on the relay (it allows up to 3 days ahead). */
-  const syncReminders = useCallback(async (p: Profile, topic: string, meta: store.Meta) => {
-    if (localReminders) return;
-    const today = dayKey();
-    const clearedToday = isCleared(statsFor(logsRef.current, p.id).today);
-    const key = `${today}|${p.reminderHour}:${p.reminderMinute}|${clearedToday}`;
-    if (meta.remindersKey === key) return;
-    for (let i = 0; i < 3; i++) {
-      const day = addDays(today, i);
-      const at = parseDay(day);
-      at.setHours(p.reminderHour, p.reminderMinute, 0, 0);
-      const seq = reminderSeq(day);
-      if (i === 0 && (clearedToday || at.getTime() < Date.now() + 15000)) {
-        if (clearedToday) await relay.cancelReminder(topic, seq).catch(() => {});
-        continue;
-      }
-      await relay.scheduleReminder(
-        topic,
-        seq,
-        at,
-        '[SYSTEM] Daily Quest has arrived',
-        '20 pushups and 30 ab reps await. Complete the quest to keep your streak.',
-      );
-    }
-    meta.remindersKey = key;
-  }, []);
+  const syncAgain = useRef(false);
+  const restRef = () => restDays(coachRef.current.rests, dayKey());
 
   const syncOnce = useCallback(async () => {
     const p = profileRef.current;
@@ -99,70 +98,111 @@ export function useApp() {
     const meta = metaRef.current;
     setSyncing(true);
     try {
-      // Reminders for the web version work even when training solo.
-      const myTopic = relay.personalTopic(p.groupCode ?? 'SOLO' + p.id.slice(0, 8), p.id);
-      await syncReminders(p, myTopic, meta);
-      const code = p.groupCode;
+      if (meta.leaving) {
+        await relay.leaveParty(meta.leaving, p.id);
+        meta.leaving = undefined;
+      }
+      const today = dayKey();
+      // No reminder today once the quest is cleared, and none at all while resting an injury.
+      const resting = needsRest(coachRef.current.injury);
+      const cleared = isCleared(totalsByDay(logsRef.current, p.id).get(today));
+      const push = await pushSetup(p, resting ? addDays(today, MAX_REST_DAYS) : cleared ? today : '');
+      const pushKey = push && JSON.stringify(push);
+      // Training alone needs no relay, except for the reminders of the web version.
+      const code = p.groupCode ?? (push || meta.pushKey ? relay.soloCode(p.id) : null);
       if (code) {
-        // 1. Post my snapshot if it changed, or every few hours so it stays on the relay.
-        const mine = buildState(p, myTopic, logsRef.current, dayKey(), extrasRef.current, notesRef.current);
-        const hash = JSON.stringify({ ...mine, at: '' });
-        const stale = !meta.lastPublishedAt || Date.now() - Date.parse(meta.lastPublishedAt) > REPUBLISH_MS;
-        if (hash !== meta.lastPublishedHash || stale) {
-          await relay.publishState(code, mine);
-          meta.lastPublishedHash = hash;
-          meta.lastPublishedAt = new Date().toISOString();
+        const body: relay.SyncRequest = { id: p.id, rev: groupRef.current.rev ?? 0 };
+        if (pushKey !== (meta.pushKey ?? null)) body.push = push;
+        let hash: string | undefined;
+        if (p.groupCode) {
+          const mine = buildState(
+            p,
+            relay.personalTopic(code, p.id),
+            logsRef.current,
+            today,
+            extrasRef.current,
+            notesRef.current,
+            restRef(),
+          );
+          hash = JSON.stringify({ ...mine, at: '' });
+          if (hash !== meta.lastPublishedHash) body.state = mine;
+        }
+        const reply = await relay.syncParty(code, body);
+        // The party changed while this was on its way: the next round handles the new one.
+        if (profileRef.current?.groupCode !== p.groupCode) return;
+        if (body.push !== undefined) meta.pushKey = pushKey ?? undefined;
+        if (hash) meta.lastPublishedHash = hash;
+        if (reply.rev < body.rev) {
+          // The relay was set up anew and knows less than this phone.
+          meta.lastPublishedHash = undefined;
+          meta.pushKey = undefined;
+          syncAgain.current = true;
         }
 
-        // 2. Read everyone else's latest snapshot; keep older ones we already have.
-        const fresh = (await relay.fetchStates(code)).filter((s) => s.id !== p.id);
         const merged = new Map<string, PlayerState>(groupRef.current.players.map((s) => [s.id, s]));
-        const today = dayKey();
-        for (const s of fresh) {
+        for (const id of reply.gone) merged.delete(id);
+        const news: string[] = [];
+        for (const s of reply.members) {
+          if (s.id === p.id || !s.name || !s.days || !s.tot) continue;
           const prev = merged.get(s.id);
           if (prev && prev.at >= s.at) continue;
-          if (prev && !isCleared(statsFromState(prev, today).today) && isCleared(statsFromState(s, today).today)) {
-            setNews(`${s.name} cleared today's Daily Quest.`);
-          }
+          if (prev && !isCleared(statsFromState(prev, today).today) && isCleared(statsFromState(s, today).today))
+            news.push(s.name);
           merged.set(s.id, s);
         }
-        commitGroup({ players: [...merged.values()], lastSync: new Date().toISOString() });
+        if (news.length) setNews(`${listOf(news)} cleared today's Daily Quest.`);
+        commitGroup({
+          players: [...merged.values()],
+          lastSync: new Date().toISOString(),
+          rev: reply.rev < body.rev ? 0 : reply.rev,
+        });
+      }
 
-        // 3. Alert rivals if I cleared today and that alert hasn't gone out yet.
+      if (p.groupCode) {
+        const tell = async (key: string, title: string, body: string) => {
+          const failed = await relay.alertParty(p.groupCode!, p.id, key, title, body);
+          // The relay shares its address with others, so ntfy.sh can turn it away. An Android phone then posts the
+          // alert itself. A website may not, so it asks the relay again at the next sync.
+          if (localReminders) for (const topic of failed) await relay.sendAlert(topic, title, body).catch(() => {});
+          return localReminders || !failed.length;
+        };
+        // Tell the party if I cleared today and that alert hasn't gone out yet.
         if (meta.pendingAlertDay === today) {
-          const s = statsFor(logsRef.current, p.id);
-          const title = `[SYSTEM] ${p.name} cleared the Daily Quest`;
-          const body = `${s.today.pushups} pushups and ${s.today.abs} ${p.abExercise.toLowerCase()}. Streak: ${s.streak}. Your move.`;
-          for (const r of merged.values()) await relay.sendAlert(r.topic, title, body);
-          meta.pendingAlertDay = undefined;
-        } else if (meta.pendingAlertDay) {
-          meta.pendingAlertDay = undefined; // a day late is no longer news
-        }
+          const s = statsFor(logsRef.current, p.id, today, [], restRef());
+          const [upper, core] = logsRef.current.findLast((l) => l.day === today)?.swap ?? ['Pushups', p.abExercise];
+          const done = await tell(
+            `clear-${today}`,
+            `[SYSTEM] ${p.name} cleared the Daily Quest`,
+            `${s.today.pushups} ${upper.toLowerCase()} and ${s.today.abs} ${core.toLowerCase()}. Streak: ${s.streak}. Your move.`,
+          );
+          if (done) meta.pendingAlertDay = undefined;
+        } else meta.pendingAlertDay = undefined; // a day late is no longer news
 
-        // 4. Tell rivals openly when yesterday was filled in late (unless it was undone since).
+        // Tell the party openly when yesterday was filled in late (unless it was undone since).
         const lateDay = meta.pendingLateDay;
-        if (lateDay) {
-          const t = totalsByDay(logsRef.current, p.id).get(lateDay);
-          if (lateDay === addDays(today, -1) && isCleared(t)) {
-            const title = `[SYSTEM] ${p.name} logged yesterday's quest late`;
-            const body = `${t!.pushups} pushups and ${t!.abs} ${p.abExercise.toLowerCase()} for yesterday. It is marked as late.`;
-            for (const r of merged.values()) await relay.sendAlert(r.topic, title, body);
-          }
+        const t = lateDay && totalsByDay(logsRef.current, p.id).get(lateDay);
+        if (!t || lateDay !== addDays(today, -1) || !isCleared(t)) meta.pendingLateDay = undefined;
+        else if (
+          await tell(
+            `late-${lateDay}`,
+            `[SYSTEM] ${p.name} logged yesterday's quest late`,
+            `${t.pushups} pushups and ${t.abs} ${p.abExercise.toLowerCase()} for yesterday. It is marked as late.`,
+          )
+        )
           meta.pendingLateDay = undefined;
-        }
       }
       setSyncError(null);
     } catch (e: any) {
-      setSyncError(e?.name === 'AbortError' ? 'No connection' : String(e?.message ?? e));
+      const offline = e?.name === 'AbortError' || e instanceof TypeError;
+      setSyncError(offline ? 'No connection' : String(e?.message ?? e));
     } finally {
-      await store.saveMeta(meta);
+      if (metaRef.current === meta) await store.saveMeta(meta);
       setSyncing(false);
     }
-  }, [commitGroup, syncReminders]);
+  }, [commitGroup]);
 
   // One sync at a time; a request made during a sync runs again right after it.
   const syncPromise = useRef<Promise<void> | null>(null);
-  const syncAgain = useRef(false);
   const sync = useCallback((): Promise<void> => {
     if (syncPromise.current) {
       syncAgain.current = true;
@@ -183,13 +223,14 @@ export function useApp() {
   // Load saved data once.
   useEffect(() => {
     (async () => {
-      const [p, l, x, n, g, m] = await Promise.all([
+      const [p, l, x, n, g, m, c] = await Promise.all([
         store.loadProfile(),
         store.loadLogs(),
         store.loadExtras(),
         store.loadNotes(),
         store.loadGroup(),
         store.loadMeta(),
+        store.loadCoach(),
       ]);
       metaRef.current = m;
       profileRef.current = p;
@@ -197,6 +238,8 @@ export function useApp() {
       extrasRef.current = x;
       notesRef.current = n;
       groupRef.current = g;
+      coachRef.current = c;
+      setCoachState(c);
       setProfile(p);
       setLogs(l);
       setExtras(x);
@@ -204,7 +247,7 @@ export function useApp() {
       setGroup(g);
       setReady(true);
       if (p) {
-        scheduleDailyReminder(p.reminderHour, p.reminderMinute).catch(() => {});
+        remind(p, c);
         sync();
       }
     })();
@@ -235,7 +278,7 @@ export function useApp() {
     if (mode === 'solo') return null;
     if (mode === 'create') return newGroupCode();
     const clean = normalizeCode(code);
-    if (!clean) throw new Error('Party codes have 10 characters, like K7QX2-MPA9R. Check it with your friend.');
+    if (!clean) throw new Error('Party codes have 10 characters, like K7QX2-MPA9R. Check it with the friend who sent it.');
     return clean;
   };
 
@@ -248,9 +291,10 @@ export function useApp() {
     ) => {
       try {
         const groupCode = resolveCode(mode, code);
-        const p: Profile = { id: uuid(), createdAt: new Date().toISOString(), groupCode, ...fields };
+        const now = new Date().toISOString();
+        const p: Profile = { id: uuid(), createdAt: now, groupCode, ...(groupCode ? { joinedAt: now } : {}), ...fields };
         commitProfile(p);
-        await scheduleDailyReminder(p.reminderHour, p.reminderMinute).catch(() => false);
+        await remind(p, coachRef.current);
         sync();
         return null;
       } catch (e: any) {
@@ -266,9 +310,11 @@ export function useApp() {
       if (!p) return 'No profile';
       try {
         const groupCode = resolveCode(mode, code);
-        commitProfile({ ...p, groupCode, alertsSetUp: false });
+        if (groupCode && groupCode === p.groupCode) return null; // already in it
+        const joinedAt = groupCode ? new Date().toISOString() : undefined;
+        commitProfile({ ...p, groupCode, joinedAt, alertsSetUp: false });
         commitGroup(store.emptyGroup);
-        metaRef.current = {};
+        metaRef.current = { leaving: p.groupCode ?? metaRef.current.leaving };
         await store.saveMeta(metaRef.current);
         sync();
         return null;
@@ -286,7 +332,7 @@ export function useApp() {
       const next = { ...p, ...patch };
       commitProfile(next);
       if (patch.reminderHour !== undefined || patch.reminderMinute !== undefined) {
-        await scheduleDailyReminder(next.reminderHour, next.reminderMinute).catch(() => false);
+        await remind(next, coachRef.current);
       }
       sync();
     },
@@ -299,7 +345,8 @@ export function useApp() {
       if (!p || (pushups <= 0 && abs <= 0)) return null;
       const day = late ? addDays(dayKey(), -1) : dayKey();
       const clearedBefore = isCleared(totalsByDay(logsRef.current, p.id).get(day));
-      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
+      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
+      const swap = swapFor(coachRef.current.injury, p.abExercise);
       const entry: LogEntry = {
         id: uuid(),
         playerId: p.id,
@@ -308,20 +355,29 @@ export function useApp() {
         abs: Math.max(0, Math.round(abs)),
         at: new Date().toISOString(),
         ...(late ? { late: true } : {}),
+        ...(!late && swap ? { swap } : {}),
       };
       commitLogs([...logsRef.current, entry]);
-      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
+      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
       const total = totalsByDay(logsRef.current, p.id).get(day)!;
       const clearedNow = !clearedBefore && isCleared(total);
       if (clearedNow && p.groupCode) {
-        // Queue the rival alert; the sync sends it now, or once back online today.
+        // Queue the party alert; the sync sends it now, or once back online today.
         if (late) metaRef.current.pendingLateDay = day;
         else metaRef.current.pendingAlertDay = day;
         store.saveMeta(metaRef.current).then(() => sync());
       } else {
         sync();
       }
-      return { clearedNow, levelBefore: before.level, levelAfter: after.level, streak: after.streak, late, day: total };
+      return {
+        clearedNow,
+        levelBefore: before.level,
+        levelAfter: after.level,
+        streak: after.streak,
+        late,
+        day: total,
+        swap: entry.swap,
+      };
     },
     [commitLogs, sync],
   );
@@ -340,14 +396,15 @@ export function useApp() {
   );
 
   const addExtra = useCallback(
-    (day: string, name: string, unit: Unit, amount: number, desc = ''): LogResult | null => {
+    (day: string, name: string, unit: Unit, amount: number, desc = '', trains?: Stat[]): LogResult | null => {
       const p = profileRef.current;
       if (!p || !name || amount <= 0) return null;
-      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
+      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
       const entry: ExtraEntry = { id: uuid(), day, name, unit, amount, at: new Date().toISOString() };
       if (desc) entry.desc = desc;
+      if (trains?.length) entry.trains = trains;
       commitExtras([...extrasRef.current, entry]);
-      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current);
+      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
       sync();
       return {
         clearedNow: false,
@@ -369,7 +426,7 @@ export function useApp() {
     [commitExtras, sync],
   );
 
-  /** Saved on every keystroke; the rival's copy (shared notes only) follows once typing pauses. */
+  /** Saved on every keystroke; the party's copy (shared notes only) follows once typing pauses. */
   const setNote = useCallback(
     (day: string, text: string, shared: boolean) => {
       const next = { ...notesRef.current };
@@ -384,15 +441,37 @@ export function useApp() {
     [sync],
   );
 
+  /** Changes what the coach knows. An injury that needs rest also puts the streak on hold. */
+  const setCoach = useCallback(
+    (patch: Partial<CoachData>) => {
+      const next = { ...coachRef.current, ...patch };
+      const rests = updateRest(next.rests, needsRest(next.injury), dayKey());
+      const changed = rests !== next.rests;
+      coachRef.current = { ...next, rests };
+      setCoachState(coachRef.current);
+      store.saveCoach(coachRef.current);
+      if (changed) {
+        if (profileRef.current) remind(profileRef.current, coachRef.current);
+        sync();
+      }
+    },
+    [sync],
+  );
+  const rest = useMemo(() => restDays(coach.rests, today), [coach.rests, today]);
+
   const resetEverything = useCallback(async () => {
     clearTimeout(noteSync.current);
+    const p = profileRef.current;
+    if (p?.groupCode) relay.leaveParty(p.groupCode, p.id).catch(() => {});
     await store.resetAll();
     profileRef.current = null;
     logsRef.current = [];
     extrasRef.current = [];
     notesRef.current = {};
     groupRef.current = store.emptyGroup;
+    coachRef.current = emptyCoach;
     metaRef.current = {};
+    setCoachState(emptyCoach);
     setProfile(null);
     setLogs([]);
     setExtras([]);
@@ -400,9 +479,7 @@ export function useApp() {
     setGroup(store.emptyGroup);
   }, []);
 
-  const myTopic = profile
-    ? relay.personalTopic(profile.groupCode ?? 'SOLO' + profile.id.slice(0, 8), profile.id)
-    : null;
+  const myTopic = profile?.groupCode ? relay.personalTopic(profile.groupCode, profile.id) : null;
 
   return {
     today,
@@ -412,6 +489,9 @@ export function useApp() {
     extras,
     notes,
     group,
+    coach,
+    rest,
+    setCoach,
     syncing,
     syncError,
     news,

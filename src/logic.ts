@@ -1,6 +1,7 @@
 import { ABS_GOAL, PUSHUP_GOAL } from './config';
 import { clearedDaysOf, encodeSeason, seasonFor } from './season';
 import { extraXp, summarise } from './extras';
+import { statPoints } from './coach/stats';
 import { ExtraEntry, LogEntry, Notes, PlayerState, SharedExtra } from './types';
 
 export interface DayTotal {
@@ -61,14 +62,23 @@ export function lateDays(logs: LogEntry[], playerId: string): Set<string> {
   return out;
 }
 
+/** Days trained with a recovery quest instead of the usual one. */
+export function recoveryDays(logs: LogEntry[], playerId: string): Set<string> {
+  return new Set(logs.filter((l) => l.playerId === playerId && l.swap).map((l) => l.day));
+}
+
 export const isCleared = (t?: DayTotal) => !!t && t.pushups >= PUSHUP_GOAL && t.abs >= ABS_GOAL;
 
+/** Days off for an injury: they neither add to a streak nor end it. */
+export type RestDays = ReadonlySet<string>;
+const NO_REST: RestDays = new Set();
+
 /** Cleared days in a row ending on `from` (inclusive), walking backwards. */
-function runEndingAt(days: Map<string, DayTotal>, from: string, stopBefore?: string): { n: number; hitStop: boolean } {
+function runEndingAt(days: Map<string, DayTotal>, from: string, rest: RestDays, stopBefore?: string) {
   let cursor = from;
   let n = 0;
-  while (isCleared(days.get(cursor))) {
-    n++;
+  while (isCleared(days.get(cursor)) || rest.has(cursor)) {
+    if (isCleared(days.get(cursor))) n++;
     cursor = addDays(cursor, -1);
     if (stopBefore && cursor < stopBefore) return { n, hitStop: true };
   }
@@ -79,13 +89,19 @@ function runEndingAt(days: Map<string, DayTotal>, from: string, stopBefore?: str
  * Days in a row with the quest cleared. Today still counts as "alive" until it ends.
  * For a rival we only know recent days; `pre` carries the run from before `windowStart`.
  */
-export function currentStreak(days: Map<string, DayTotal>, today = dayKey(), pre = 0, windowStart?: string): number {
+export function currentStreak(
+  days: Map<string, DayTotal>,
+  today = dayKey(),
+  rest = NO_REST,
+  pre = 0,
+  windowStart?: string,
+): number {
   const from = isCleared(days.get(today)) ? today : addDays(today, -1);
-  const r = runEndingAt(days, from, windowStart);
+  const r = runEndingAt(days, from, rest, windowStart);
   return r.hitStop ? r.n + pre : r.n;
 }
 
-export function bestStreak(days: Map<string, DayTotal>): number {
+export function bestStreak(days: Map<string, DayTotal>, rest = NO_REST): number {
   const cleared = [...days.entries()]
     .filter(([, t]) => isCleared(t))
     .map(([d]) => d)
@@ -94,7 +110,9 @@ export function bestStreak(days: Map<string, DayTotal>): number {
   let run = 0;
   let prev: string | null = null;
   for (const d of cleared) {
-    run = prev && addDays(prev, 1) === d ? run + 1 : 1;
+    let next = prev && addDays(prev, 1);
+    while (next && next < d && rest.has(next)) next = addDays(next, 1);
+    run = next === d ? run + 1 : 1;
     best = Math.max(best, run);
     prev = d;
   }
@@ -159,7 +177,13 @@ export function rankFor(level: number): Rank {
   return { letter: r.letter, title: r.title };
 }
 
-export function statsFor(logs: LogEntry[], playerId: string, today = dayKey(), extras: ExtraEntry[] = []): Stats {
+export function statsFor(
+  logs: LogEntry[],
+  playerId: string,
+  today = dayKey(),
+  extras: ExtraEntry[] = [],
+  rest = NO_REST,
+): Stats {
   const days = totalsByDay(logs, playerId);
   let totalPushups = 0;
   let totalAbs = 0;
@@ -175,8 +199,8 @@ export function statsFor(logs: LogEntry[], playerId: string, today = dayKey(), e
     totalPushups,
     totalAbs,
     clearedDays,
-    streak: currentStreak(days, today),
-    best: bestStreak(days),
+    streak: currentStreak(days, today, rest),
+    best: bestStreak(days, rest),
     xp,
     ...lv,
     rank: rankFor(lv.level),
@@ -202,8 +226,8 @@ export function weekTotals(days: Map<string, DayTotal>, today = dayKey()) {
 
 export const WINDOW_DAYS = 60;
 
-// ntfy turns messages over 4096 bytes into attachments, which the other phone would not read.
-const MAX_BYTES = 3900;
+// The relay refuses requests over 16 KB, and ten members read each other's snapshots.
+const MAX_BYTES = 8000;
 const SHARE_DAYS = 7;
 
 function utf8Length(s: string): number {
@@ -235,20 +259,21 @@ function withJournal(state: PlayerState, extras: ExtraEntry[], notes: Notes, tod
   return out;
 }
 
-/** Build the snapshot this phone publishes about its player. Stays well under ntfy's 4 KB limit. */
+/** Build the snapshot this phone publishes about its player. */
 export function buildState(
-  me: { id: string; name: string; abExercise: string },
+  me: { id: string; name: string; abExercise: string; joinedAt?: string },
   topic: string,
   logs: LogEntry[],
   today = dayKey(),
   extras: ExtraEntry[] = [],
   notes: Notes = {},
+  rest = NO_REST,
 ): PlayerState {
   const all = totalsByDay(logs, me.id);
   const windowStart = addDays(today, -(WINDOW_DAYS - 1));
   const days: Record<string, [number, number]> = {};
   for (const [d, t] of all) if (d >= windowStart && d <= today) days[d] = [t.pushups, t.abs];
-  const s = statsFor(logs, me.id, today, extras);
+  const s = statsFor(logs, me.id, today, extras, rest);
   const { year } = seasonFor(today);
   const state: PlayerState = {
     v: 1,
@@ -261,7 +286,11 @@ export function buildState(
     days,
     late: [...lateDays(logs, me.id)].filter((d) => d >= windowStart),
     season: { y: year, bits: encodeSeason(clearedDaysOf(all), year) },
-    pre: runEndingAt(all, addDays(windowStart, -1)).n,
+    pre: runEndingAt(all, addDays(windowStart, -1), rest).n,
+    joined: me.joinedAt,
+    stats: statPoints(logs, extras, me.id),
+    rec: [...recoveryDays(logs, me.id)].filter((d) => d >= windowStart),
+    rest: [...rest].filter((d) => d >= windowStart),
     tot: { p: s.totalPushups, a: s.totalAbs, c: s.clearedDays, best: s.best, xp: s.xp },
   };
   return withJournal(state, extras, notes, today);
@@ -273,7 +302,7 @@ export function daysOf(state: PlayerState): Map<string, DayTotal> {
   return m;
 }
 
-/** A rival's stats from their latest snapshot. */
+/** Another member's stats from their latest snapshot. */
 export function statsFromState(st: PlayerState, today = dayKey()): Stats {
   const days = daysOf(st);
   const windowStart = addDays(st.today, -(WINDOW_DAYS - 1));
@@ -282,7 +311,7 @@ export function statsFromState(st: PlayerState, today = dayKey()): Stats {
     totalPushups: st.tot.p,
     totalAbs: st.tot.a,
     clearedDays: st.tot.c,
-    streak: currentStreak(days, today, st.pre, windowStart),
+    streak: currentStreak(days, today, new Set(st.rest), st.pre, windowStart),
     best: st.tot.best,
     xp: st.tot.xp,
     ...lv,

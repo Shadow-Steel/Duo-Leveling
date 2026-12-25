@@ -13,6 +13,11 @@ export function VoicePlayer() {
   const [life, setLife] = useState(0);
   useEffect(() => () => setPlayer(null), []);
 
+  const ended = useRef<(() => void) | null>(null);
+  const over = () => {
+    ended.current?.();
+    ended.current = null;
+  };
   const run = (js: string) => web.current?.injectJavaScript(`voice.${js};true`);
   const player = {
     play: (text: string) => {
@@ -20,8 +25,19 @@ export function VoicePlayer() {
       run(`play(${JSON.stringify(text)})`);
       return true;
     },
-    stop: () => run('stop()'),
-    close: () => run('close()'),
+    line: (clip: string, onEnd: () => void) => {
+      over();
+      ended.current = onEnd;
+      run(`line(${JSON.stringify(clip)})`);
+    },
+    stop: () => {
+      over();
+      run('stop()');
+    },
+    close: () => {
+      over();
+      run('close()');
+    },
   };
 
   return (
@@ -38,10 +54,13 @@ export function VoicePlayer() {
         mediaPlaybackRequiresUserAction={false}
         onMessage={(e) => {
           if (e.nativeEvent.data === 'ready') return setPlayer(player);
+          if (e.nativeEvent.data === 'over') return over();
+          over();
           console.warn('Recorded voice failed, using the phone voice');
           setPlayer(null);
         }}
         onRenderProcessGone={() => {
+          over();
           setPlayer(null);
           setLife((n) => n + 1);
         }}

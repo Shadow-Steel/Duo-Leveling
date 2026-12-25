@@ -13,6 +13,7 @@ export interface Profile {
   id: string; // random id made on this phone; there is no account
   name: string;
   groupCode: string | null;
+  joinedAt?: string; // when this player entered the party
   reminderHour: number;
   reminderMinute: number;
   abExercise: AbExercise;
@@ -29,9 +30,16 @@ export interface LogEntry {
   abs: number;
   at: string; // ISO timestamp
   late?: boolean; // logged the day after
+  swap?: Swap; // a recovery quest: what was done instead (see coach/injury.ts)
 }
 
+/** What stands in for pushups and for the ab exercise while something hurts. */
+export type Swap = [upper: string, core: string];
+
 export type Unit = 'reps' | 'sec' | 'min';
+
+export const STATS = ['Strength', 'Speed', 'Agility', 'Stamina', 'Core', 'Discipline'] as const;
+export type Stat = (typeof STATS)[number];
 
 /** A workout the player defined, beside the quest (see extras.ts). */
 export interface ExtraEntry {
@@ -41,12 +49,13 @@ export interface ExtraEntry {
   unit: Unit;
   amount: number;
   desc?: string; // variation, added weight...
+  trains?: Stat[]; // set when the player chose the stats; otherwise the name decides
   at: string;
 }
 
 export interface Note {
   text: string;
-  shared: boolean; // the rival may read it; otherwise it never leaves this phone
+  shared: boolean; // the party may read it; otherwise it never leaves this phone
 }
 export type Notes = Record<string, Note>; // by day
 
@@ -70,10 +79,15 @@ export interface PlayerState {
   season?: { y: number; bits: string }; // every cleared day of season `y` (see season.ts)
   extras?: Record<string, SharedExtra[]>; // other workouts of the last few days
   notes?: Record<string, string>; // shared notes of the last few days
+  joined?: string; // ISO time this player entered the party; missing from versions for two players
+  stats?: number[]; // training points in the order of STATS
+  rec?: string[]; // recent days cleared with a recovery quest
+  rest?: string[]; // recent days the streak was paused
   tot: { p: number; a: number; c: number; best: number; xp: number };
 }
 
 export interface GroupState {
   players: PlayerState[]; // the other members, latest snapshot of each
   lastSync: string | null;
+  rev?: number; // the relay's counter at the last sync, to fetch only what is new
 }
