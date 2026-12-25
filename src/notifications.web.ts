@@ -1,5 +1,5 @@
 // Web version (used on iPhone from the Home Screen). A web page can't schedule its own
-// alarms, so reminders are scheduled on the ntfy relay instead (see useApp).
+// alarms, so the party relay sends its reminder at the chosen time (see push.web.ts).
 export const localReminders = false;
 
 const isIOS = () => typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -13,3 +13,5 @@ export const needsHomeScreenInstall = () => isIOS() && !isStandalone();
 export async function scheduleDailyReminder(_hour: number, _minute: number) {
   return true;
 }
+
+export async function cancelDailyReminder() {}

@@ -1,10 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
 import React, { useState } from 'react';
-import { Linking, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui';
+import { PushCard } from '../components/PushCard';
+import { MAX_MEMBERS } from '../config';
 import { confirmDestructive } from '../confirm';
 import { normalizeCode, prettyCode } from '../ids';
-import { ntfyAppLink, ntfyWebLink } from '../relay';
+import { ntfyAppLink } from '../relay';
 import { colors, display } from '../theme';
 import type { AppUpdate } from '../updates';
 import { AppModel, JoinMode } from '../useApp';
@@ -59,6 +61,7 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
     setGroupMsg(null);
     const err = await app.changeGroup(mode, code);
     setGroupMsg(err ?? 'Party updated.');
+    if (err) return;
     setCode('');
   };
 
@@ -117,7 +120,10 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
                 style={{ flex: 1 }}
               />
             </View>
-            <Text style={styles.note}>Members: {[p.name, ...app.group.players.map((x) => x.name)].join(', ')}</Text>
+            <Text style={styles.note}>
+              {app.group.players.length + 1} of {MAX_MEMBERS} members:{' '}
+              {[p.name, ...app.group.players.map((x) => x.name)].join(', ')}
+            </Text>
           </>
         ) : (
           <Text style={styles.note}>You're training solo.</Text>
@@ -138,37 +144,31 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
         </View>
       </SystemWindow>
 
-      {app.myTopic ? (
+      {Platform.OS === 'web' ? (
+        <PushCard app={app} always />
+      ) : app.myTopic ? (
         <SystemWindow title="Alerts" accent={colors.gold}>
           <Text style={styles.noteTop}>
-            Alerts arrive through the free ntfy app. Subscribe to this topic in ntfy (the buttons do it for you):
+            Party alerts arrive through the free ntfy app. Subscribe to this topic in ntfy (the button does it for you):
           </Text>
           <Text style={styles.topic}>{app.myTopic}</Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <GlowButton
-              label="ntfy app"
+              label="Open ntfy"
               small
               color={colors.gold}
               onPress={() => Linking.openURL(ntfyAppLink(app.myTopic!))}
               style={{ flex: 1 }}
             />
             <GlowButton
-              label="ntfy web"
+              label="Copy topic"
               small
               outline
               color={colors.gold}
-              onPress={() => Linking.openURL(ntfyWebLink(app.myTopic!))}
+              onPress={() => Clipboard.setStringAsync(app.myTopic!)}
               style={{ flex: 1 }}
             />
           </View>
-          <GlowButton
-            label="Copy topic"
-            small
-            outline
-            color={colors.gold}
-            onPress={() => Clipboard.setStringAsync(app.myTopic!)}
-            style={{ marginTop: 10 }}
-          />
         </SystemWindow>
       ) : null}
 
@@ -176,7 +176,7 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
 
       <GlowButton label="Erase all data" small outline color={colors.danger} onPress={confirmReset} />
       <Text style={[styles.note, { textAlign: 'center', marginTop: 16 }]}>
-        Duo Leveling · no account. Your history lives on this phone; your party sees your stats.
+        Duo Leveling · no account. Your history, weight, goals and injuries live on this phone. Your party sees your reps and player stats.
         {process.env.EXPO_PUBLIC_BUILD ? ` Build ${process.env.EXPO_PUBLIC_BUILD}.` : ''}
       </Text>
     </ScrollView>

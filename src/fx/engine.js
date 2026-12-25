@@ -995,6 +995,152 @@ export function createFx(canvas, { calm = false, fps = 12 } = {}) {
     }
   }
 
+  /** Six player stats spreading towards the corners. Designed on 340 x 312, centred on 170, 150. */
+  function drawRadar(c, q, t, s) {
+    const k = width / 340,
+      R = 104,
+      at = (i, v) => {
+        const a = -Math.PI / 2 + (i * Math.PI) / 3;
+        return [170 + (R * v * Math.cos(a)) / 100, 150 + (R * v * Math.sin(a)) / 100];
+      },
+      six = [0, 1, 2, 3, 4, 5],
+      mine = six.map((i) => ease(`v${i}`, q.values[i], 0.16)),
+      ink = (col, w) => {
+        c.strokeStyle = col;
+        c.lineWidth = w;
+        c.stroke();
+      };
+    c.scale(k, k);
+    c.lineJoin = 'round';
+    [100, 80, 60, 40, 20].forEach((v, j) => {
+      poly(c, six.map((i) => at(i, v)));
+      c.fillStyle = j % 2 ? '#0a1730' : '#0e2044';
+      c.fill();
+      ink('#2b5796', j ? 1 : 2);
+    });
+    for (const i of six) {
+      c.beginPath();
+      c.moveTo(170, 150);
+      c.lineTo(...at(i, 100));
+      ink('#2b5796', 1);
+    }
+    if (q.compare) {
+      poly(c, six.map((i) => at(i, ease(`c${i}`, q.compare[i], 0.16))));
+      c.fillStyle = '#a07bff33';
+      c.fill();
+      c.setLineDash([5, 4]);
+      ink('#a07bff', 2);
+      c.setLineDash([]);
+    }
+    // The aura licks past the edge, so the shape looks alive.
+    const rough = [];
+    for (const i of six) {
+      const [x, y] = at(i, mine[i]),
+        [a, b] = at((i + 1) % 6, mine[(i + 1) % 6]);
+      for (let j = 0; j < 6; j++) {
+        const u = j / 6,
+          X = x + (a - x) * u,
+          Y = y + (b - y) * u,
+          out = j ? 1 + (4 + rnd(s * 3 + i * 7 + j) * 7) / Math.max(30, Math.hypot(X - 170, Y - 150)) : 1.03;
+        rough.push([170 + (X - 170) * out, 150 + (Y - 150) * out]);
+      }
+    }
+    poly(c, rough);
+    c.fillStyle = '#4fc3ff3d';
+    c.fill();
+    const g = c.createRadialGradient(170, 150, 0, 170, 150, R);
+    g.addColorStop(0, '#1b6fd67a');
+    g.addColorStop(1, '#7fe0ffe0');
+    poly(c, six.map((i) => at(i, mine[i])));
+    c.fillStyle = g;
+    c.fill();
+    ink('#c9f1ff', 2.5);
+    for (const i of six) {
+      const [x, y] = at(i, mine[i]),
+        on = i === q.pick;
+      c.beginPath();
+      c.arc(x, y, on ? 6 + Math.sin(t / 220) : 4, 0, 6.283);
+      c.fillStyle = on ? '#ffd166' : '#fff';
+      c.fill();
+    }
+  }
+
+  /** The coach's mask and voice. Designed on 340 x 128. */
+  function drawCoach(c, q, t, s) {
+    const loud = ease('loud', q.talking ? 1 : 0, 0.3);
+    c.translate(width / 2, height / 2);
+    c.scale(height / 128, height / 128);
+    c.translate(-170, -64);
+    for (let i = -11; i <= 11; i++) {
+      const d = Math.abs(i);
+      if (d < 3) continue;
+      const calmWave = 8 + 34 * Math.abs(Math.sin((i + 11) * 1.7)) * (1 - d / 15),
+        h = calmWave * (0.55 + 0.1 * Math.sin(t / 500 + i) + loud * (0.2 + 1.3 * rnd(s * 5 + i)));
+      c.fillStyle = loud > 0.5 ? '#4fc3ff' : '#2f6fb8';
+      c.beginPath();
+      c.roundRect(170 + i * 14 - 2.5, 64 - h / 2, 5, h, 2.5);
+      c.fill();
+    }
+    const shape = (p, fill, edge, w) => {
+      poly(c, p);
+      c.fillStyle = fill;
+      c.fill();
+      if (edge) {
+        c.strokeStyle = edge;
+        c.lineWidth = w;
+        c.stroke();
+      }
+    };
+    c.lineJoin = 'round';
+    const both = (p, fill) => [1, -1].forEach((m) => shape(p.map(([x, y]) => [170 + m * x, y]), fill));
+    both([[44, 34], [57, 12], [50, 46]], '#1c4f94');
+    shape([[170, 8], [214, 34], [214, 94], [170, 120], [126, 94], [126, 34]], '#081327', '#4fc3ff', 3);
+    shape([[170, 24], [200, 42], [200, 86], [170, 104], [140, 86], [140, 42]], '#12305f');
+    const eye = c.createLinearGradient(0, 54, 0, 72),
+      blink = !loud && Math.floor(t / 160) % 26 === 0;
+    eye.addColorStop(0, '#e2f9ff');
+    eye.addColorStop(1, '#2a9fff');
+    both(blink ? [[25, 60], [5, 67], [6, 69], [24, 63]] : [[25, 53], [4, 63], [7, 71], [24, 65]], eye);
+    shape([[170, 24], [179, 46], [170, 56], [161, 46]], '#7fdcff');
+    const open = 4 + loud * 9 * rnd(s * 9);
+    shape([[156, 86], [170, 90], [184, 86], [170, 90 + open]], '#7fdcff');
+  }
+
+  const FIGURE =
+    'M62 40h16l2 9 22 7q9 4 10 16l5 50 5 36-10 2-9-37-9-34-2 34q2 14 3 27l-1 58-3 52H76l-3-52-3-42-3 42-3 52H49l-3-52-1-58q1-13 3-27l-2-34-9 34-9 37-10-2 5-36 5-50q1-12 10-16l22-7z';
+  /** Front and back of a body with the sore spot lit. Designed on 310 x 270. */
+  function drawBody(c, q, t) {
+    const k = width / 310;
+    c.scale(k, k);
+    for (const x of [6, 164]) {
+      c.save();
+      c.translate(x, 0);
+      c.fillStyle = '#12284f';
+      c.strokeStyle = '#2f5a99';
+      c.lineWidth = 1.2;
+      for (const p of [new Path2D('M87 24a17 17 0 1 1-34 0a17 17 0 1 1 34 0z'), new Path2D(FIGURE)]) {
+        c.fill(p);
+        c.stroke(p);
+      }
+      c.restore();
+    }
+    for (const [x, y, rx, ry, on] of q.spots) {
+      if (on) {
+        c.fillStyle = '#ff54704d';
+        c.beginPath();
+        c.ellipse(x, y, rx + 5 + 3 * Math.sin(t / 260), ry + 5 + 3 * Math.sin(t / 260), 0, 0, 6.283);
+        c.fill();
+      }
+      c.beginPath();
+      c.ellipse(x, y, rx, ry, 0, 0, 6.283);
+      c.fillStyle = on ? '#ff5470' : '#1d3f75';
+      c.fill();
+      c.strokeStyle = on ? '#ffd0d8' : '#4f86cc';
+      c.lineWidth = 1.3;
+      c.stroke();
+    }
+  }
+
   const paths = {};
   function pathsFor(kind) {
     const key = `${kind}|${width}|${height}`;
@@ -1047,6 +1193,12 @@ export function createFx(canvas, { calm = false, fps = 12 } = {}) {
       fighter(c, width / 2, height - r * 1.75, r, q.form, q.awake, t, s);
     } else if (q.type === 'beams') {
       drawBeams(c, ease('share', q.share, 0.1), t, s);
+    } else if (q.type === 'radar') {
+      drawRadar(c, q, t, s);
+    } else if (q.type === 'coach') {
+      drawCoach(c, q, t, s);
+    } else if (q.type === 'body') {
+      drawBody(c, q, t);
     } else if (q.type === 'stage') {
       const k = unit();
       if (q.aura)

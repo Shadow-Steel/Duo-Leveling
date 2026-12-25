@@ -44,11 +44,11 @@ function NoteEditor({ app, day }: { app: AppModel; day: string }) {
       {app.profile!.groupCode ? (
         <View style={styles.shareRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.shareLabel}>Let my rival read this note</Text>
+            <Text style={styles.shareLabel}>Let my party read this note</Text>
             <Text style={styles.hintTight}>{shared ? 'Shared for 7 days.' : 'Only on this phone.'}</Text>
           </View>
           <Switch
-            accessibilityLabel="Let my rival read this note"
+            accessibilityLabel="Let my party read this note"
             value={shared}
             disabled={!text}
             onValueChange={(v) => app.setNote(day, text, v)}
