@@ -8,6 +8,8 @@ import { CoachPage, FlowContext } from './src/flow/context';
 import { say } from './src/flow/speech';
 import { VoicePlayer } from './src/flow/VoicePlayer';
 import { Train } from './src/flow/Train';
+import { alertsVisit } from './src/push';
+import { AlertsPage } from './src/screens/AlertsPage';
 import { Coach } from './src/screens/Coach';
 import { Calendar } from './src/screens/Calendar';
 import { Journal } from './src/screens/Journal';
@@ -29,6 +31,8 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'status', label: 'Status', icon: '◆' },
   { key: 'settings', label: 'System', icon: '⚙' },
 ];
+
+const visit = alertsVisit();
 
 export default function App() {
   const app = useApp();
@@ -59,6 +63,7 @@ export default function App() {
 
   let body: React.ReactNode;
   if (!app.ready || !(fontsLoaded || fontError)) body = <ActivityIndicator color={colors.glow} style={{ flex: 1 }} />;
+  else if (visit) body = <AlertsPage {...visit} />;
   else if (!app.profile) body = <Onboarding app={app} />;
   else
     body = (

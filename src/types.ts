@@ -18,7 +18,6 @@ export interface Profile {
   reminderMinute: number;
   abExercise: AbExercise;
   createdAt: string;
-  alertsSetUp?: boolean; // the person confirmed they subscribed in the ntfy app
 }
 
 /** One check-in: a set of reps logged at one moment. A day can have many. */
@@ -70,7 +69,6 @@ export interface PlayerState {
   id: string;
   name: string;
   ab: string;
-  topic: string; // this player's personal alert topic
   at: string; // when it was published (ISO)
   today: string; // the publisher's local date when published
   days: Record<string, [number, number]>; // recent days: [pushups, abs]
@@ -90,4 +88,5 @@ export interface GroupState {
   players: PlayerState[]; // the other members, latest snapshot of each
   lastSync: string | null;
   rev?: number; // the relay's counter at the last sync, to fetch only what is new
+  alerts?: boolean; // the relay can reach this phone
 }

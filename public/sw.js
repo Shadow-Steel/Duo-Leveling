@@ -78,12 +78,14 @@ self.addEventListener('push', (e) => {
       tag: news.tag,
       icon: 'pwa-192.png',
       badge: 'pwa-192.png',
+      data: { app: !!news.app },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  if (e.notification.data?.app) return; // for the Android app, which a browser can't open by itself
   e.waitUntil(
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })

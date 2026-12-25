@@ -1,12 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
 import React, { useState } from 'react';
-import { Linking, Platform, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui';
 import { PushCard } from '../components/PushCard';
 import { MAX_MEMBERS } from '../config';
 import { confirmDestructive } from '../confirm';
 import { normalizeCode, prettyCode } from '../ids';
-import { ntfyAppLink } from '../relay';
 import { colors, display } from '../theme';
 import type { AppUpdate } from '../updates';
 import { AppModel, JoinMode } from '../useApp';
@@ -144,33 +143,7 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
         </View>
       </SystemWindow>
 
-      {Platform.OS === 'web' ? (
-        <PushCard app={app} always />
-      ) : app.myTopic ? (
-        <SystemWindow title="Alerts" accent={colors.gold}>
-          <Text style={styles.noteTop}>
-            Party alerts arrive through the free ntfy app. Subscribe to this topic in ntfy (the button does it for you):
-          </Text>
-          <Text style={styles.topic}>{app.myTopic}</Text>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <GlowButton
-              label="Open ntfy"
-              small
-              color={colors.gold}
-              onPress={() => Linking.openURL(ntfyAppLink(app.myTopic!))}
-              style={{ flex: 1 }}
-            />
-            <GlowButton
-              label="Copy topic"
-              small
-              outline
-              color={colors.gold}
-              onPress={() => Clipboard.setStringAsync(app.myTopic!)}
-              style={{ flex: 1 }}
-            />
-          </View>
-        </SystemWindow>
-      ) : null}
+      <PushCard app={app} always />
 
       <UpdateCard update={update} />
 
@@ -189,7 +162,6 @@ const styles = StyleSheet.create({
   colon: { color: colors.glow, fontSize: 24, marginHorizontal: 8 },
   input: { color: colors.text, fontSize: 18, borderBottomWidth: 1, borderColor: colors.panelEdge, paddingVertical: 8 },
   code: { color: colors.rival, fontFamily: display, fontSize: 26, letterSpacing: 4, marginVertical: 10 },
-  topic: { color: colors.text, fontFamily: display, fontSize: 13, marginVertical: 10 },
   noteTop: { color: colors.textDim, fontSize: 13, lineHeight: 19 },
   note: { color: colors.textDim, fontSize: 13, lineHeight: 19, marginTop: 10 },
 });

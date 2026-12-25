@@ -1,15 +1,7 @@
 // The party relay (see relay/worker.js) keeps everyone's latest snapshot and passes on alerts.
-// Android members get alerts in the ntfy app, on a topic made unguessable by the party code:
-//   duolvl-<CODE>-<player8>
-import { NTFY_HOST, NTFY_URL, RELAY_URL } from './config';
-import { localReminders } from './notifications';
+// Alerts reach phones as web push: the iPhone's Home Screen app, or the browser of an Android phone.
+import { RELAY_URL } from './config';
 import { PlayerState } from './types';
-
-export const personalTopic = (code: string, playerId: string) =>
-  `duolvl-${code}-${playerId.replace(/-/g, '').slice(0, 8)}`;
-
-/** Link that opens the ntfy app and subscribes to a topic. */
-export const ntfyAppLink = (topic: string) => `ntfy://${NTFY_HOST}/${topic}?display=Duo%20Leveling`;
 
 /** Someone training alone still needs a place on the relay when it sends their reminders. */
 export const soloCode = (playerId: string) => `SOLO${playerId.replace(/-/g, '').slice(0, 16).toUpperCase()}`;
@@ -35,13 +27,13 @@ async function request(url: string, init: RequestInit = {}): Promise<Response> {
 const post = async (code: string, action: string, body: object) =>
   (await request(`${RELAY_URL}/p/${code}/${action}`, { method: 'POST', body: JSON.stringify(body) })).json();
 
-/** Where and when the relay sends this phone's reminder and alerts. Only the web version needs it. */
+/** How the relay reaches a phone. With an hour it also sends the daily reminder; the Android app has its own. */
 export interface PushSetup {
   sub: { endpoint?: string; keys?: Record<string, string> };
   tz: string;
-  hour: number;
-  minute: number;
-  done: string; // the last day that needs no reminder
+  hour?: number;
+  minute?: number;
+  done?: string; // the last day that needs no reminder
 }
 
 export interface SyncRequest {
@@ -55,22 +47,21 @@ export interface SyncReply {
   rev: number;
   members: PlayerState[]; // the others who changed since `rev`
   gone: string[];
+  alerts: boolean; // the relay can reach this player's phone
 }
 
 export const syncParty = (code: string, body: SyncRequest): Promise<SyncReply> => post(code, 'sync', body);
 
 export const leaveParty = (code: string, id: string) => post(code, 'leave', { id });
 
-/** Tells the party once per `key`. Returns the ntfy topics the relay couldn't reach. */
+/** Tells the party once per `key`. Returns false if someone's push service failed, so it's worth asking again. */
 export async function alertParty(code: string, id: string, key: string, title: string, body: string) {
-  return ((await post(code, 'alert', { id, key, title, body, direct: localReminders })).failed ?? []) as string[];
+  return !(await post(code, 'alert', { id, key, title, body })).failed;
 }
+
+/** Sends one alert to this player's own phone. Returns false if the phone can't be reached. */
+export const testAlert = async (code: string, id: string): Promise<boolean> => (await post(code, 'test', { id })).ok;
 
 export async function pushKey(): Promise<string> {
   return (await (await request(`${RELAY_URL}/key`)).json()).key;
-}
-
-/** Straight to one member's ntfy topic. Works from the Android app only: ntfy.sh refuses other websites. */
-export async function sendAlert(topic: string, title: string, body: string) {
-  await request(`${NTFY_URL}/${topic}?title=${encodeURIComponent(title)}&tags=crossed_swords`, { method: 'POST', body });
 }
