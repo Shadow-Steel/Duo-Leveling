@@ -3,6 +3,7 @@
 // Bundles, fonts and images: their names change with every build, so the saved copy is used first.
 const CACHE = 'duo-leveling-v1';
 const SHELL = './';
+const FIGURE = './three-r128.min.js'; // the 3D figure in the technique guides
 const SLOW_MS = 4000;
 
 const bundlesIn = (html) =>
@@ -18,12 +19,19 @@ async function saveShell(response) {
     if (req.url.includes('/_expo/static/js/') && !bundles.includes(req.url)) await cache.delete(req);
 }
 
+// Without it the guides show still pictures, so the app doesn't wait for it to be saved.
+const saveFigure = async () => {
+  const cache = await caches.open(CACHE);
+  if (!(await cache.match(FIGURE))) await cache.add(FIGURE);
+};
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
     fetch(SHELL, { cache: 'no-cache' })
       .then((r) => (r.ok ? saveShell(r) : Promise.reject(new Error(`Status ${r.status}`))))
       .then(() => self.skipWaiting()),
   );
+  e.waitUntil(saveFigure().catch(() => {}));
 });
 
 self.addEventListener('activate', (e) => {
@@ -63,7 +71,7 @@ self.addEventListener('fetch', (e) => {
   // Only this app's own files. Syncing with the relay must never be cached.
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
   if (e.request.mode === 'navigate') e.respondWith(page(e));
-  else if (/\/(_expo|assets)\//.test(e.request.url)) e.respondWith(asset(e));
+  else if (/\/(_expo|assets)\/|\/three-/.test(e.request.url)) e.respondWith(asset(e));
 });
 
 // Alerts and reminders from the party relay. iPhones stop delivering them if one isn't shown.

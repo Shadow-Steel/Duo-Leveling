@@ -87,6 +87,7 @@ export function GuideView({ id, compare }: { id: ExerciseId; compare?: boolean }
               }}
             />
           ) : null}
+          {moving ? <Text style={s.hint}>Turn the figure with your finger.</Text> : null}
           {wrong ? <Note bad>{e.mistake}</Note> : null}
         </View>
       ) : null}
@@ -111,5 +112,6 @@ const s = StyleSheet.create({
     textShadowRadius: 8,
     pointerEvents: 'none',
   },
+  hint: { color: colors.textDim, fontSize: 13, textAlign: 'center', marginTop: 10 },
   tools: { marginTop: 10, flexWrap: 'nowrap' },
 });

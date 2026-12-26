@@ -21,7 +21,7 @@ export function GuideSheet({ id }: { id: ExerciseId }) {
       <GuideView id={id} compare />
       <Text style={[text.dim, { marginTop: 14 }]}>
         Works your <Text style={{ color: colors.fire, fontWeight: '600' }}>{e.muscles.toLowerCase()}</Text>.{' '}
-        {e.needs ? `You need: ${needsText(id)}.` : 'No equipment.'} Turn the figure with your finger.
+        {e.needs ? `You need: ${needsText(id)}.` : 'No equipment.'}
       </Text>
       <Card>
         <Text style={text.title}>How to do it</Text>

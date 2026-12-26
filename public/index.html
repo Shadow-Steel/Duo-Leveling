@@ -61,10 +61,17 @@
       })();
 
       // Save the app on the phone so it opens offline (not while developing on localhost).
-      if ('serviceWorker' in navigator && location.hostname !== 'localhost')
+      if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
         window.addEventListener('load', function () {
           navigator.serviceWorker.register('sw.js').catch(function () {});
         });
+        // The very first time, the fonts and pictures arrived before there was anything to save them: ask once more.
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          performance.getEntriesByType('resource').forEach(function (r) {
+            if (r.name.indexOf('/assets/') > 0) fetch(r.name).catch(function () {});
+          });
+        });
+      }
     </script>
   </body>
 </html>

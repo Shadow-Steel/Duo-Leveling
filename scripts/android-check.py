@@ -81,6 +81,30 @@ def expect(text, seconds=60):
         fail(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
 
 
+def tab(name):
+    """One of the five tabs, at the bottom of the screen."""
+    end = time.time() + 30
+    while time.time() < end:
+        at = [(x, y) for t, x, y in dump() if t == name and y > 2050]
+        if at:
+            adb('shell', 'input', 'tap', *map(str, at[-1]))
+            time.sleep(1.5)
+            return
+        time.sleep(1)
+    fail(f'No tab {name}. Seen: {[t for t, _, _ in dump()]}')
+
+
+def back():
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1)
+
+
+def footer():
+    """The lowest button of a page with a running clock, which is slow to read."""
+    adb('shell', 'input', 'tap', '540', '2180')
+    time.sleep(1.5)
+
+
 def launch():
     adb('shell', 'am', 'force-stop', APP)
     adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1')
@@ -115,9 +139,9 @@ for i in range(20):
     adb('shell', 'input', 'swipe', '500', '1700', '500', '500', '150')
     adb('shell', 'input', 'swipe', '500', '700', '500', '1900', '150')
     if i % 4 == 3:
-        adb('shell', 'input', 'tap', '970', '2240')  # System
-        time.sleep(0.6)
-        adb('shell', 'input', 'tap', '108', '2240')  # Quest
+        for x in ('970', '755', '540', '325', '108'):  # Progress, Party, Guides, Plan and back to Today
+            adb('shell', 'input', 'tap', x, '2240')
+            time.sleep(0.6)
         time.sleep(0.6)
     if running() != pid:
         fail(f'The app closed after {i + 1} rounds of scrolling')
@@ -173,13 +197,78 @@ for i in range(6):
 expect('Train more')
 time.sleep(2)
 shot('9-done')
-tap('Status')
-time.sleep(4)
-shot('10-status')
+tab('Progress')
+time.sleep(3)
+shot('10-progress')
+tap('Stats and trophies')
 expect('Player stats')
+time.sleep(2)
+shot('11-stats')
+back()
+
+# A technique guide, with the moving figure.
+tab('Guides')
+tap('Squat')
+time.sleep(8)
+shot('12-guide')
+tap('Common mistake')
+time.sleep(3)
+shot('13-mistake')
+back()
+
+# A strength session from another day of the week, so it doesn't matter which day it is.
+tab('Plan')
+shot('14-plan')
+today = adb('shell', 'date', '+%A').decode().strip()
+days = [(t, x, y) for t, x, y in dump() if re.match(r'\w+day, (?!rest|Run|Easy run|Mobility)', t) and not t.startswith(today)]
+if not days:
+    fail(f'No strength session in the week. Seen: {[t for t, _, _ in dump()]}')
+adb('shell', 'input', 'tap', *map(str, days[0][1:]))
+tap('Do this one today')
+tap('None of these')
+time.sleep(2)
+shot('15-warm-up')
+footer()
+expect('Set 1 of')
+time.sleep(5)
+shot('16-set')
+tap('Set done')
+time.sleep(1)
+shot('17-rest')
+footer()
+expect('Set 2 of')
+tap('Something hurts')
+expect('Stop this exercise')
+back()
+expect('Set 2 of')
+back()
+tap('End and save')
+expect('damage on the raid boss')
+shot('18-saved')
+tap('See the hit on the boss')
+time.sleep(1.2)
+shot('19-hit')
+expect('HP')
+back()
+expect('Daily quest')
+
+# A goal in the player's own words.
+tab('Plan')
+tap('Write your first goal')
+tap('For example')
+adb('shell', 'input', 'text', 'Stretch%s3%stimes%sa%sweek')
+back()  # the keyboard
+for _ in range(3):
+    tap('Continue')
+shot('20-goal')
+tap('Save goal')
+expect('Your week now follows')
+shot('21-new-week')
+
 # The coach's page, with its recorded sentences.
+tab('Today')
 tap('Coach')
-expect("Today's plan")
+expect('Say it')
 adb('logcat', '-c')
 tap('Say it')
 time.sleep(1.5)
@@ -189,13 +278,15 @@ if not any('state:started' in p for p in audio if f'u/pid:{uid}/' in p):
 if b'Recorded voice failed' in adb('logcat', '-d'):
     fail('The recorded sentences failed')
 time.sleep(4)
-shot('11-coach')
+shot('22-coach')
 tap('Injury')
 tap('Wrist')
 time.sleep(2)
-shot('12-injury')
-tap('Quest')
+shot('23-injury')
+back()
 expect('Recovery quest')
 time.sleep(3)
-shot('13-recovery')
+shot('24-recovery')
+if not running():
+    fail('The app closed')
 print('Played a full day.')
