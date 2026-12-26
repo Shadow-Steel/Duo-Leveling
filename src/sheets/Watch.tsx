@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { RefreshControl, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../components/icons';
 import { Card, Cta, IconBox, Listed, ListRow, Note, Numbered, Sheet, text, Tick } from '../components/kit';
 import { SystemWindow } from '../components/ui';
@@ -130,6 +130,13 @@ export function BrandSheet({ app, brand }: { app: AppModel; brand: Brand }) {
   const [on, setOn] = useState<Reading[]>(() => (mine ? reads.filter((r) => data.on.includes(r)) : reads));
   const [problem, setProblem] = useState<Exclude<Connected, 'ok'> | null>(null);
   const [busy, setBusy] = useState(false);
+  const page = useRef<ScrollViewInstance>(null);
+  // What went wrong stands above the button, which moves down for it.
+  useEffect(() => {
+    if (!problem) return;
+    const t = setTimeout(() => page.current?.scrollToEnd({ animated: true }), 100);
+    return () => clearTimeout(t);
+  }, [problem]);
 
   const save = async () => {
     setBusy(true);
@@ -161,6 +168,7 @@ export function BrandSheet({ app, brand }: { app: AppModel; brand: Brand }) {
     <Sheet
       title={b.name}
       onBack={back}
+      scrollRef={page}
       footer={
         <>
           {problem ? (

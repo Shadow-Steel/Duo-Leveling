@@ -52,6 +52,7 @@ shot('33-android-asks')
 
 # First the player says no.
 tap_exact('Cancel')
+expect('Open Health Connect')  # the page moved up to show it
 expect('Android has not given me permission')
 shot('34-refused')
 tap_exact('Connect')
