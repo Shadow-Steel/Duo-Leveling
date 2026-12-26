@@ -14,7 +14,8 @@ export type FxScene =
   | { type: 'fighter'; form: number; awake: boolean }
   | { type: 'radar'; values: number[]; compare?: number[]; pick: number; from?: Record<string, number> }
   | { type: 'coach'; talking: boolean }
-  | { type: 'body'; spots: [x: number, y: number, rx: number, ry: number, on: boolean][] }
+  | { type: 'body'; spots: [x: number, y: number, rx: number, ry: number, on: boolean | string, picked?: boolean][] }
+  | { type: 'boss'; look: number; hurt: number; from?: { hurt: number } }
   | { type: 'beams'; share: number; from?: { share: number } }
   | {
       type: 'stage';
@@ -37,6 +38,7 @@ export interface Effects {
   slash: [ms: number];
   fuse: [ms: number, x: number, y: number];
   word: [text: string, x: number, y: number, size: number, up?: boolean, ms?: number];
+  hit: [text: string, color: string]; // the raid boss takes damage
 }
 
 export type Play = <K extends keyof Effects>(name: K, args: Effects[K]) => void;

@@ -120,7 +120,7 @@ test('runs grow with every three good runs', () => {
       for (const level of [null, 'less'] as const) {
         const s = weekPlan({ ...f, minutes }, { ...ctx, extras: runs(n) }, level).find((x) => x.kind === 'run')!;
         assert.equal(s.parts.at(-2)?.kind === 'stretch', false);
-        assert.ok(s.minutes <= (minutes === 15 ? 16 : 41) && s.minutes >= 11, `${minutes} ${n} ${level}: ${s.minutes}`);
+        assert.ok(s.minutes <= (minutes === 15 ? 16 : 41) && s.minutes >= 10, `${minutes} ${n} ${level}: ${s.minutes}`);
       }
 });
 

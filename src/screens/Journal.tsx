@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   nav: {
     width: 40,
     height: 40,
-    borderRadius: 4,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.panelEdge,
     alignItems: 'center',
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     borderWidth: 1,
     borderColor: 'rgba(127,147,181,0.35)',
-    borderRadius: 4,
+    borderRadius: 12,
     padding: 10,
   },
   count: { color: colors.textDim, fontFamily: display, fontSize: 11, textAlign: 'right', marginTop: 6 },

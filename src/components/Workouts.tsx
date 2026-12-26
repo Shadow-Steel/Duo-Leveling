@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     borderWidth: 1,
     borderColor: 'rgba(127,147,181,0.35)',
-    borderRadius: 4,
+    borderRadius: 12,
     padding: 10,
     marginTop: 8,
     marginBottom: 16,

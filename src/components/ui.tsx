@@ -19,7 +19,13 @@ export function SystemWindow({
 }) {
   return (
     <View style={[styles.windowOuter, style]}>
-      <LinearGradient colors={['rgba(18, 40, 79, 0.94)', 'rgba(10, 21, 43, 0.94)']} style={styles.windowInner}>
+      <LinearGradient
+        colors={['#17315F', '#0F1C38']}
+        locations={[0, 0.65]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0.35, y: 1 }}
+        style={styles.windowInner}
+      >
         {title ? (
           <Text accessibilityRole="header" style={[styles.title, accent !== colors.glow && { color: accent }]}>
             {title}
@@ -98,7 +104,7 @@ export function GlowButton({
         small && styles.buttonSmall,
         {
           borderColor: color,
-          backgroundColor: outline ? 'transparent' : solid || pressed ? color : '#0f2547',
+          backgroundColor: outline ? 'transparent' : solid || pressed ? color : colors.raised,
           opacity: disabled ? 0.4 : 1,
           transform: [{ scale: pressed ? 0.97 : 1 }],
         },
@@ -110,7 +116,7 @@ export function GlowButton({
           style={[
             styles.buttonText,
             small && { fontSize: 15 },
-            { color: (solid || pressed) && !outline ? '#04111f' : color },
+            { color: (solid || pressed) && !outline ? colors.ink : color },
           ]}
         >
           {label}
@@ -199,7 +205,7 @@ export function Pill({ label, active, onPress }: { label: string; active?: boole
       accessibilityState={{ selected: !!active }}
       style={[styles.pill, active && styles.pillActive]}
     >
-      <Text style={[styles.pillText, active && { color: colors.bg }]}>{label}</Text>
+      <Text style={[styles.pillText, active && { color: colors.ink }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -257,24 +263,27 @@ export function WeekDots({ days, color, today }: { days: Map<string, DayTotal>; 
 
 export const pad2 = (n: number) => String(n).padStart(2, '0');
 
+/** Sharp where the brackets sit, round at the other corners. */
+const CUT = { borderTopLeftRadius: 6, borderTopRightRadius: 16, borderBottomRightRadius: 6, borderBottomLeftRadius: 16 };
+
 const styles = StyleSheet.create({
   windowOuter: {
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 8,
-    marginBottom: 14,
+    borderColor: 'rgba(59, 120, 194, 0.4)',
+    ...CUT,
+    marginBottom: 12,
     backgroundColor: colors.bg,
   },
-  windowInner: { borderRadius: 7, padding: 16 },
-  corner: { position: 'absolute', width: 14, height: 14 },
-  cornerTop: { left: -1, top: -1, borderLeftWidth: 2, borderTopWidth: 2, borderTopLeftRadius: 8 },
-  cornerBottom: { right: -1, bottom: -1, borderRightWidth: 2, borderBottomWidth: 2, borderBottomRightRadius: 8 },
+  windowInner: { ...CUT, padding: 16 },
+  corner: { position: 'absolute', width: 18, height: 18 },
+  cornerTop: { left: -1, top: -1, borderLeftWidth: 2, borderTopWidth: 2, borderTopLeftRadius: 6 },
+  cornerBottom: { right: -1, bottom: -1, borderRightWidth: 2, borderBottomWidth: 2, borderBottomRightRadius: 6 },
   title: { color: colors.text, fontFamily: displayBold, fontSize: 18, marginBottom: 12 },
   barTrack: { backgroundColor: 'rgba(255,255,255,0.07)', overflow: 'hidden', width: '100%' },
   button: {
     borderWidth: 1,
-    borderRadius: 6,
-    minHeight: 50,
+    borderRadius: 12,
+    minHeight: 52,
     paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -285,19 +294,26 @@ const styles = StyleSheet.create({
   dot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5 },
   dotLabel: { color: colors.textDim, fontSize: 11, marginTop: 4, fontFamily: display },
   members: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  pill: { borderWidth: 1, borderColor: colors.panelEdge, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10 },
+  pill: {
+    borderWidth: 1,
+    borderColor: colors.edge,
+    borderRadius: 22,
+    backgroundColor: colors.inset,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
   pillActive: { backgroundColor: colors.glow, borderColor: colors.glow },
-  pillText: { color: colors.glow, fontFamily: display, fontSize: 14 },
+  pillText: { color: colors.text, fontFamily: display, fontSize: 14 },
   badge: { alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '45deg' }] },
   label: { color: colors.textDim, fontFamily: display, fontSize: 14 },
   big: { color: colors.text, fontSize: 28, fontWeight: '800' },
   stepper: { flexDirection: 'row', alignItems: 'center' },
   stepBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 4,
+    width: 44,
+    height: 44,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.panelEdge,
+    borderColor: colors.edge,
     alignItems: 'center',
     justifyContent: 'center',
   },

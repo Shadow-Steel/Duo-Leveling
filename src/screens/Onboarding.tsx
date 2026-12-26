@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
   },
   codeInput: { fontFamily: display, letterSpacing: 3, fontSize: 22, textAlign: 'center', marginTop: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  chip: { borderWidth: 1, borderRadius: 4, paddingVertical: 7, paddingHorizontal: 10 },
+  chip: { borderWidth: 1, borderRadius: 18, paddingVertical: 7, paddingHorizontal: 10 },
   chipText: { fontSize: 13, fontWeight: '600' },
   colon: { color: colors.glow, fontSize: 24, marginHorizontal: 8 },
   note: { color: colors.textDim, fontSize: 13, lineHeight: 19, marginTop: 10 },

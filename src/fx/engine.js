@@ -1108,7 +1108,7 @@ export function createFx(canvas, { calm = false, fps = 12 } = {}) {
 
   const FIGURE =
     'M62 40h16l2 9 22 7q9 4 10 16l5 50 5 36-10 2-9-37-9-34-2 34q2 14 3 27l-1 58-3 52H76l-3-52-3-42-3 42-3 52H49l-3-52-1-58q1-13 3-27l-2-34-9 34-9 37-10-2 5-36 5-50q1-12 10-16l22-7z';
-  /** Front and back of a body with the sore spot lit. Designed on 310 x 270. */
+  /** Front and back of a body with the sore spot lit, or every spot in its own colour. Designed on 310 x 270. */
   function drawBody(c, q, t) {
     const k = width / 310;
     c.scale(k, k);
@@ -1124,7 +1124,19 @@ export function createFx(canvas, { calm = false, fps = 12 } = {}) {
       }
       c.restore();
     }
-    for (const [x, y, rx, ry, on] of q.spots) {
+    for (const [x, y, rx, ry, on, picked] of q.spots) {
+      if (typeof on === 'string') {
+        c.beginPath();
+        c.ellipse(x, y, rx, ry, 0, 0, 6.283);
+        c.globalAlpha = picked ? 1 : 0.72;
+        c.fillStyle = on;
+        c.fill();
+        c.globalAlpha = 1;
+        c.strokeStyle = picked ? '#fff' : '#0a1120';
+        c.lineWidth = 1.5;
+        c.stroke();
+        continue;
+      }
       if (on) {
         c.fillStyle = '#ff54704d';
         c.beginPath();
@@ -1139,6 +1151,101 @@ export function createFx(canvas, { calm = false, fps = 12 } = {}) {
       c.lineWidth = 1.3;
       c.stroke();
     }
+  }
+
+  // The weekly bosses share one body. Each has its own colours, crown and glow.
+  const BOSSES = [
+    {
+      rock: ['#6c86b8', '#22355f'],
+      side: '#1d2f57',
+      head: ['#8ea6d2', '#33497c'],
+      eyes: '#ffd166',
+      core: ['#ff9db0', '#ff3d62', '#ff5c7c', '#ffd0d8'],
+      crown: ['M130 34l-22-28 36 14h16v46l-34-16z', 'M190 34l22-28-36 14h-16v46l34-16z'],
+    },
+    {
+      rock: ['#a8584a', '#3b1826'],
+      side: '#33131f',
+      head: ['#d07a5c', '#6e2c35'],
+      eyes: '#fff0a8',
+      core: ['#ffd9a0', '#ff7a1f', '#ff9a3c', '#fff0c8'],
+      crown: ['M130 36l-14-14 4-20 10 13 8-15 8 15 14-3v54l-34-16z', 'M190 36l14-14-4-20-10 13-8-15-8 15-14-3v54l34-16z'],
+    },
+    {
+      rock: ['#9ed3ee', '#2b5b86'],
+      side: '#214a72',
+      head: ['#d6f1ff', '#5b93bf'],
+      eyes: '#ffffff',
+      core: ['#c8f6ff', '#2fc3ff', '#6fdcff', '#ffffff'],
+      crown: ['M132 38l-26-6 22-6-14-22 26 14 8-18 12 20v46l-34-16z', 'M188 38l26-6-22-6 14-22-26 14-8-18-12 20v46l34-16z'],
+    },
+    {
+      rock: ['#8f7cc8', '#2c2358'],
+      side: '#251d4c',
+      head: ['#b7a6ee', '#4d4088'],
+      eyes: '#7fe9ff',
+      core: ['#e6d8ff', '#8a5cff', '#b08cff', '#ffffff'],
+      crown: ['M128 40l-8-22 6-16 8 15 26-15v62l-34-16z', 'M192 40l8-22-6-16-8 15-26-15v62l34-16z'],
+    },
+  ];
+  const CRACKS = ['M146 112l-16-8-4-18', 'M174 112l18 10 6 20', 'M160 132l-6 18 8 22', 'M84 72l6 26-14 20', 'M232 78l-4 24 14 20'];
+  let hitAt = -1e9;
+  /** The boss of this week's raid, with a crack for every fifth of its strength that is gone. Designed on 320 x 190. */
+  function drawBoss(c, q, t) {
+    const look = BOSSES[q.look % BOSSES.length],
+      hurt = ease('hurt', q.hurt, 0.12),
+      beaten = q.hurt >= 1,
+      k = Math.min(width / 320, height / 190),
+      hit = Math.max(0, 1 - (t - hitAt) / 1000),
+      put = (d, fill, alpha = 1) => {
+        c.globalAlpha = alpha * (beaten ? 0.6 : 1);
+        c.fillStyle = fill;
+        c.fill(new Path2D(d));
+        c.globalAlpha = 1;
+      };
+    c.translate(width / 2, height);
+    c.scale(k, k);
+    c.translate(-160, -190);
+    c.fillStyle = '#0c1a36';
+    c.fill(new Path2D('M-60 190V120l30 20 30-12 38-30 30 22 34-46 40 40 36-58 44 52 34-30 30 32 34-20 30 26 30-16v90z'));
+    c.fillStyle = '#050a15';
+    c.beginPath();
+    c.ellipse(160, 182, 112, 9, 0, 0, 6.283);
+    c.fill();
+    c.translate(hit * 9 * Math.sin((t - hitAt) / 40), beaten ? 14 : -2 - 2 * Math.sin(t / 640));
+    const rock = c.createLinearGradient(60, 40, 220, 180);
+    rock.addColorStop(0, look.rock[0]);
+    rock.addColorStop(1, look.rock[1]);
+    put('M66 74l34-24 22 20-6 42-18 52-34 4-14-44z', rock);
+    put('M254 74l-34-24-22 20 6 42 18 52 34 4 14-44z', look.side);
+    put('M108 58l52-20 52 20 8 54-28 68h-64l-28-68z', rock);
+    put('M160 38l52 20 8 54-28 68h-32z', '#0b1730', 0.45);
+    put(look.crown[0], look.head[0]);
+    put(look.crown[1], look.head[1]);
+    if (beaten) put('M137 42l16 3-1 3-15-3zM183 42l-16 3 1 3 15-3z', '#0a1226');
+    else put('M136 38l18 7-3 7-14-4zM184 38l-18 7 3 7 14-4z', look.eyes);
+    put('M144 60l6-4 5 5 5-5 5 5 5-5 6 4-16 8z', '#0a1226');
+    if (!beaten) {
+      const beat = 34 + 2.5 * Math.sin(t / 420) + hit * 14,
+        glow = c.createRadialGradient(160, 112, 0, 160, 112, beat);
+      glow.addColorStop(0, '#fff');
+      glow.addColorStop(0.4, look.core[0]);
+      glow.addColorStop(1, `${look.core[1]}00`);
+      c.globalAlpha = 0.9;
+      c.fillStyle = glow;
+      c.fillRect(110, 62, 100, 100);
+      c.globalAlpha = 1;
+    }
+    const stone = new Path2D('M160 92l14 20-14 20-14-20z');
+    c.fillStyle = beaten ? '#26324d' : look.core[2];
+    c.fill(stone);
+    c.strokeStyle = beaten ? '#3b4a6b' : look.core[3];
+    c.lineWidth = 2;
+    c.stroke(stone);
+    c.strokeStyle = beaten ? '#0a1226' : look.core[0];
+    c.lineWidth = 3;
+    c.lineJoin = 'round';
+    for (const d of CRACKS.slice(0, Math.round(hurt * CRACKS.length))) c.stroke(new Path2D(d));
   }
 
   const paths = {};
@@ -1199,6 +1306,11 @@ export function createFx(canvas, { calm = false, fps = 12 } = {}) {
       drawCoach(c, q, t, s);
     } else if (q.type === 'body') {
       drawBody(c, q, t);
+    } else if (q.type === 'boss') {
+      c.save();
+      drawBoss(c, q, t);
+      c.restore();
+      runEffects(c, 'f', t, s);
     } else if (q.type === 'stage') {
       const k = unit();
       if (q.aura)
@@ -1296,6 +1408,13 @@ export function createFx(canvas, { calm = false, fps = 12 } = {}) {
     slash: ([ms]) => slash(ms),
     fuse: ([ms, px, py]) => fuse(ms, x(px), y(py)),
     word: ([text, px, py, size, up, ms]) => word(text, x(px), y(py), size * unit(), up, ms),
+    hit: ([text, color]) => {
+      hitAt = performance.now();
+      flash('#ffffff');
+      star(420, width * 0.5, height * 0.58, color, 0.5);
+      burst(width * 0.5, height * 0.58, color, 16);
+      word(text, width * 0.76, height * 0.3, 30 * unit(), false, 1300);
+    },
   };
 
   return {

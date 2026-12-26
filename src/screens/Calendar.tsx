@@ -290,7 +290,7 @@ const styles = StyleSheet.create({
   nav: {
     width: 40,
     height: 40,
-    borderRadius: 4,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.panelEdge,
     alignItems: 'center',
