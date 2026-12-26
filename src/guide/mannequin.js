@@ -1076,6 +1076,10 @@ export function createFigure(T) {
     const u = ss(0, 1, t / T0[i]);
     return [[u, 1, 1 - u, 0][i], i];
   }
+  /** A figure that stands still from the start, for people who want less motion, shows the pose that matters. */
+  function rest() {
+    if (!S.play && S.t < 0.5) S.t = E[S.id].tempo[0];
+  }
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (!box || !box.isConnected) return;
@@ -1138,6 +1142,7 @@ export function createFigure(T) {
       if (!same || o.restart) S.t = 0;
       if ('on' in o) S.on = o.on;
       if ('play' in o) S.play = o.play;
+      rest();
       const ex = E[id];
       if (o.az != null) {
         S.az = o.az;
@@ -1155,6 +1160,9 @@ export function createFigure(T) {
       S.goal = az;
     },
     speed: (x) => (S.speed = x),
-    play: (on) => (S.play = on),
+    play(on) {
+      S.play = on;
+      rest();
+    },
   };
 }

@@ -11,6 +11,7 @@ from xml.etree import ElementTree
 APP = 'com.duoleveling.app'
 SCREENS = Path('screens')
 SCREENS.mkdir(exist_ok=True)
+TABS = 2095  # where the bar with the tabs starts
 
 
 def adb(*args, **kw):
@@ -43,11 +44,14 @@ def dump():
     return out
 
 
-def find(text, seconds=30):
+def find(text, seconds=30, clear=False):
+    """Where a text is. With `clear`, not behind the bar with the tabs."""
     end = time.time() + seconds
     while time.time() < end:
-        for t, x, y in dump():
-            if text in t:
+        seen = dump()
+        bar = clear and any(t == 'Progress' and y > TABS for t, _, y in seen)
+        for t, x, y in seen:
+            if text in t and not (bar and y > TABS - 40):
                 return x, y
         time.sleep(1)
     return None
@@ -67,7 +71,7 @@ def running():
 
 def tap(text, seconds=30):
     for _ in range(6):
-        at = find(text, seconds)
+        at = find(text, seconds, clear=True)
         if at:
             adb('shell', 'input', 'tap', *map(str, at))
             return
@@ -85,7 +89,7 @@ def tab(name):
     """One of the five tabs, at the bottom of the screen."""
     end = time.time() + 30
     while time.time() < end:
-        at = [(x, y) for t, x, y in dump() if t == name and y > 2050]
+        at = [(x, y) for t, x, y in dump() if t == name and y > TABS]
         if at:
             adb('shell', 'input', 'tap', *map(str, at[-1]))
             time.sleep(1.5)
@@ -221,6 +225,14 @@ shot('12-guide')
 tap('Common mistake')
 time.sleep(3)
 shot('13-mistake')
+# The emulator asks for less motion, so the figure waits for Play.
+tap('Play')
+moves = set()
+for _ in range(4):
+    moves.add(adb('exec-out', 'screencap'))
+    time.sleep(0.7)
+if len(moves) < 3:
+    fail('The figure does not move')
 back()
 
 # A strength session from another day of the week, so it doesn't matter which day it is.
