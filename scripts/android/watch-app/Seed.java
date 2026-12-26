@@ -51,6 +51,7 @@ public class Seed extends Activity {
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    if (state != null) return; // Android started this page again, and the numbers are in already
     LocalDate today = LocalDate.now(zone);
     for (int i = DAYS; i > 0; i--) {
       LocalDate day = today.minusDays(i);

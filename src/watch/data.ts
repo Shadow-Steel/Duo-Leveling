@@ -148,7 +148,7 @@ export const READINGS: { id: Reading; title: string; why: string }[] = [
   { id: 'heart', title: 'Heart rate', why: 'Recovery and your easy running zone' },
   { id: 'steps', title: 'Steps', why: 'Fills in your daily habit' },
   { id: 'work', title: 'Workouts', why: 'Counts football, runs and rides' },
-  { id: 'weight', title: 'Weight', why: 'Only if you have a weight goal' },
+  { id: 'weight', title: 'Weight', why: 'Fills in your weight page and goals' },
 ];
 
 // ---- Workouts --------------------------------------------------------------------------

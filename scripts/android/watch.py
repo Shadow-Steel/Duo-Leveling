@@ -51,7 +51,7 @@ connect()
 shot('33-android-asks')
 
 # First the player says no.
-tap_exact("Don't allow" if find("Don't allow", 3) else 'Don’t allow')
+tap_exact('Cancel')
 expect('Android has not given me permission')
 shot('34-refused')
 tap_exact('Connect')
