@@ -134,8 +134,8 @@ def launch():
     adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1')
 
 
-def install():
-    adb('install', 'android/app/build/outputs/apk/release/app-release.apk')
+def install(apk='android/app/build/outputs/apk/release/app-release.apk'):
+    adb('install', '-r', apk)
     adb('shell', 'pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')
 
 

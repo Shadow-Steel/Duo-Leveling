@@ -63,8 +63,8 @@ export function WatchSheet({ app }: { app: AppModel }) {
       {brand ? (
         <>
           <SystemWindow
-            title={`${brand.name}, connected`}
-            right={<Icon name="ok" color={colors.success} />}
+            title={lost ? brand.name : `${brand.name}, connected`}
+            right={lost ? undefined : <Icon name="ok" color={colors.success} />}
             style={{ marginTop: 0 }}
           >
             <Text style={text.dim}>{busy ? 'Reading your numbers...' : updateText(data, app.today)}</Text>

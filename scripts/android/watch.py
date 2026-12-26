@@ -40,10 +40,15 @@ print(said[-1500:])
 if 'wrote' not in said:
     fail('Health Connect did not take the numbers')
 
-install()
+# The app that everybody has now comes first, and this one goes on top of it, like on a real phone.
+install('released.apk')
 launch()
 expect('You have been selected.', 120)
 begin()
+install()
+launch()
+expect('Daily quest', 120)
+print('Installed over the released app, and the player is still there.')
 tap('Connect your watch', tabbed=True)
 expect('What stays private')
 shot('31-brands')

@@ -67,6 +67,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: builds
+      - name: Get the app that everybody has now
+        if: matrix.part == 'watch'
+        run: curl -sSfL -o released.apk "https://github.com/${{ github.repository }}/releases/latest/download/duo-leveling.apk"
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
