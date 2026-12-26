@@ -44,14 +44,12 @@ def dump():
     return out
 
 
-def find(text, seconds=30, clear=False):
-    """Where a text is. With `clear`, not behind the bar with the tabs."""
+def find(text, seconds=30, tabbed=False):
+    """Where a text is. On a page with tabs it may be behind their bar, where it can't be tapped."""
     end = time.time() + seconds
     while time.time() < end:
-        seen = dump()
-        bar = clear and any(t == 'Progress' and y > TABS for t, _, y in seen)
-        for t, x, y in seen:
-            if text in t and not (bar and y > TABS - 40):
+        for t, x, y in dump():
+            if text in t and not (tabbed and y > TABS - 40):
                 return x, y
         time.sleep(1)
     return None
@@ -69,9 +67,9 @@ def running():
     return subprocess.run(['adb', 'shell', 'pidof', APP], capture_output=True).stdout.strip()
 
 
-def tap(text, seconds=30):
+def tap(text, seconds=30, tabbed=False):
     for _ in range(6):
-        at = find(text, seconds, clear=True)
+        at = find(text, seconds, tabbed)
         if at:
             adb('shell', 'input', 'tap', *map(str, at))
             return
@@ -168,7 +166,7 @@ for i in range(12):
     if not pid or running() != pid:
         fail(f'The app closed on fresh start {i + 1}')
 top()
-tap('Start quest')
+tap('Start quest', tabbed=True)
 time.sleep(12)
 # The coach must be playing its recorded words, not falling back to the phone's own voice.
 uid = re.search(rf'{APP} uid:(\d+)', adb('shell', 'pm', 'list', 'packages', '-U', APP).decode()).group(1)
@@ -211,7 +209,7 @@ shot('9-done')
 tab('Progress')
 time.sleep(3)
 shot('10-progress')
-tap('Stats and trophies')
+tap('Stats and trophies', tabbed=True)
 expect('Player stats')
 time.sleep(2)
 shot('11-stats')
@@ -219,7 +217,7 @@ back()
 
 # A technique guide, with the moving figure.
 tab('Guides')
-tap('Squat')
+tap('Squat', tabbed=True)
 time.sleep(8)
 shot('12-guide')
 tap('Common mistake')
@@ -243,7 +241,7 @@ days = [(t, x, y) for t, x, y in dump() if re.match(r'\w+day, (?!rest|Run|Easy r
 if not days:
     fail(f'No strength session in the week. Seen: {[t for t, _, _ in dump()]}')
 adb('shell', 'input', 'tap', *map(str, days[0][1:]))
-tap('Do this one today')
+tap('Do this one today', tabbed=True)
 tap('None of these')
 time.sleep(2)
 shot('15-warm-up')
@@ -275,7 +273,7 @@ tab('Today')
 
 # A goal in the player's own words.
 tab('Plan')
-tap('Write your first goal')
+tap('Write your first goal', tabbed=True)
 tap('For example')
 adb('shell', 'input', 'text', 'Stretch%s3%stimes%sa%sweek')
 back()  # the keyboard
@@ -289,7 +287,7 @@ shot('21-new-week')
 # The coach's page, with its recorded sentences.
 tab('Today')
 top()
-tap('Coach')
+tap('Coach', tabbed=True)
 expect('Say it')
 adb('logcat', '-c')
 tap('Say it')
