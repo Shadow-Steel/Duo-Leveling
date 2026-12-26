@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../components/icons';
 import { Card, Cta, Numbered, Seg, Sheet, text } from '../components/kit';
 import { Thumb } from '../components/moves';
+import { WatchChip } from '../components/watch';
 import { EXERCISES } from '../fit/exercises';
 import { tidy } from '../fit/goals';
 import { damageByDay, SESSION_DAMAGE, sessionDamage } from '../fit/raid';
@@ -93,6 +94,7 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
       doses: session?.moves.map((m) => doseOf(m, fit, place)) ?? [],
       hard: plan.level !== 'less' && plan.level !== 'light',
       damaged: damageByDay(extras, today)[today] ?? 0,
+      from: new Date().toISOString(),
     };
   });
   const { session, sets, doses } = start;
@@ -122,7 +124,7 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
     setAsking(null);
     const raw = (lift ? setsDone : seconds.current) / (total || 1);
     const share = raw > 0.985 ? 1 : Math.floor(raw * 100) / 100;
-    const r = session && share > 0 ? app.finishSession(session, share, start.hard) : null;
+    const r = session && share > 0 ? app.finishSession(session, share, start.hard, start.from) : null;
     if (!r) return flow.back();
     buzz();
     const damage = Math.min(SESSION_DAMAGE - start.damaged, sessionDamage(share));
@@ -281,6 +283,11 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
           <Text style={text.dim}>
             {damage ? `${damage} damage on the raid boss` : 'The boss already took its full training damage today'}
           </Text>
+          {app.watch.data.on.includes('heart') ? (
+            <View style={{ marginTop: 8 }}>
+              <WatchChip>Heart rate follows when your watch syncs</WatchChip>
+            </View>
+          ) : null}
           <Text style={[text.dim, { marginTop: 22, marginBottom: 8 }]}>How did it feel?</Text>
           <View style={{ alignSelf: 'stretch' }}>
             <Seg
@@ -371,7 +378,7 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
         </View>
         <Text style={[text.dim, { textAlign: 'center', marginTop: 14 }]}>
           {run
-            ? 'You should still be able to talk while you run. Keep this screen open, so I can call the changes.'
+            ? `${Array.isArray(plan.zone) ? `Check your watch. Above ${plan.zone[1]}? Slow down.` : 'You should still be able to talk while you run.'} Keep this screen open, so I can call the changes.`
             : 'Slow and easy. A stretch should never hurt.'}
         </Text>
       </>,

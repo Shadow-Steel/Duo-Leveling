@@ -1,6 +1,8 @@
 import { Injury, needsRest, spares } from '../coach/injury';
 import { addDays, parseDay, weekStart } from '../logic';
 import type { ExtraEntry, SessionInfo } from '../types';
+import { bodyOn, isCardio, isTraining, sameAs, trainedWith } from '../watch/body';
+import { Activity, emptyWatch, WatchData } from '../watch/data';
 import type { FitData, Level, Place } from './data';
 import {
   Area,
@@ -34,6 +36,7 @@ export interface Context {
   today: string;
   injury: Injury | null;
   extras: ExtraEntry[];
+  watch?: WatchData;
 }
 
 /** One exercise as it is shown and trained: from the guides, or the player's own. */
@@ -66,6 +69,7 @@ export interface Session {
   moves: Move[]; // lift
   parts: Part[]; // run and move
   areas: Area[];
+  cut?: Activity; // the cardio from this week that made this run shorter
 }
 
 // ---- Exercises -------------------------------------------------------------------------
@@ -228,12 +232,12 @@ function intervals(stage: number, most: number): number[] {
   return list;
 }
 
-function run(f: FitData, day: number, extras: ExtraEntry[], level: Level | null): Session {
-  const stage = runStage(f, extras);
+function run(f: FitData, day: number, trained: ExtraEntry[], level: Level | null, cut?: Activity): Session {
+  const stage = runStage(f, trained);
   const { set, times } = RUNS[stage];
   const short = f.minutes === 15;
   const usual = Math.min(short ? 600 : Infinity, sum(set) * times);
-  const list = intervals(stage, level === 'less' ? Math.max(420, usual * 0.67) : usual);
+  const list = intervals(stage, level === 'less' || cut ? Math.max(420, usual * 0.67) : usual);
   const walk = short ? 150 : 300;
   const parts: Part[] = [
     { kind: 'walk', name: 'Warm-up walk', seconds: walk },
@@ -248,8 +252,28 @@ function run(f: FitData, day: number, extras: ExtraEntry[], level: Level | null)
     moves: [],
     parts,
     areas: ['run'],
+    ...(cut ? { cut } : {}),
   };
 }
+
+/** Football or a ride this week is cardio too, so the next planned run is shorter. By the day of that run. */
+function cuts(runDays: number[], { today, extras, watch }: Context, trained: ExtraEntry[]): Map<number, Activity> {
+  const out = new Map<number, Activity>();
+  const monday = weekStart(today);
+  for (const a of watch?.activities ?? []) {
+    if (a.day < monday || a.day > today || !isTraining(a) || !isCardio(a) || sameAs(a, extras)) continue;
+    const day = weekday(a.day);
+    // A run on the day of a planned one is that run.
+    if (a.kind === 'run' && runDays.includes(day)) continue;
+    const before = sessionOn(trained, a.day, 'run');
+    const next = runDays.find((d) => d > day || (d === day && !(before && before.at < a.at)));
+    if (next !== undefined && (out.get(next)?.min ?? 0) < a.min) out.set(next, a);
+  }
+  return out;
+}
+
+/** "Tuesday's football" */
+export const dayOf = (a: Activity) => `${LONG_DAYS[weekday(a.day)]}'s ${a.name.toLowerCase()}`;
 
 /** "Run 1:30, walk 1:30, run 3:00, walk 3:00, twice." */
 export function runText(s: Session): string {
@@ -309,7 +333,8 @@ function mobility(day: number, injury: Injury | null, name = MOBILITY): Session 
 // ---- The week --------------------------------------------------------------------------
 
 /** Every training day of the week, built from what the goals ask for. */
-export function weekPlan(f: FitData, { injury, extras }: Context, level: Level | null = null): Session[] {
+export function weekPlan(f: FitData, ctx: Context, level: Level | null = null): Session[] {
+  const { injury, extras, watch = emptyWatch } = ctx;
   if (needsRest(injury)) return [];
   const days = [...f.days].sort((a, b) => a - b);
   const n = days.length;
@@ -336,8 +361,14 @@ export function weekPlan(f: FitData, { injury, extras }: Context, level: Level |
       c++;
     }
   let turn = 0;
+  const trained = trainedWith(extras, watch);
+  const cut = cuts(
+    days.filter((_, i) => kinds[i] === 'run'),
+    ctx,
+    trained,
+  );
   return days.map((day, i) => {
-    if (kinds[i] === 'run' && spares(injury, RUN_STRAIN)) return run(f, day, extras, level);
+    if (kinds[i] === 'run' && spares(injury, RUN_STRAIN)) return run(f, day, trained, level, cut.get(day));
     const strength = kinds[i] === 'lift' ? lift(f, turn++, strong, day, injury) : null;
     return strength ?? mobility(day, injury);
   });
@@ -345,22 +376,36 @@ export function weekPlan(f: FitData, { injury, extras }: Context, level: Level |
 
 // ---- Today -----------------------------------------------------------------------------
 
-/** What the player's three answers mean for today, or null before they gave them. */
-export function levelOn(f: FitData, today: string): Level | null {
-  const c = f.check;
-  if (c?.day !== today) return null;
-  if (c.choice) return c.choice;
-  if (c.sleep === undefined || c.energy === undefined || c.sore === undefined) return null;
-  const n = c.sleep + c.energy + c.sore;
-  return n >= 5 ? 'full' : n >= 3 ? 'less' : 'light';
+/**
+ * How hard today should be. What the player says comes first, then their three answers, then what the watch saw.
+ * Nothing when none of them knows.
+ */
+export function levelOn(f: FitData, today: string, watch: WatchData = emptyWatch): Level | null {
+  const c = f.check?.day === today ? f.check : null;
+  if (c?.choice) return c.choice;
+  if (c?.sleep !== undefined && c.energy !== undefined && c.sore !== undefined) {
+    const n = c.sleep + c.energy + c.sore;
+    return n >= 5 ? 'full' : n >= 3 ? 'less' : 'light';
+  }
+  const body = bodyOn(watch, today);
+  return body.known ? (body.low.length ? 'less' : 'full') : null;
 }
 
-export const sessionOn = (extras: ExtraEntry[], day: string): (ExtraEntry & { session: SessionInfo }) | undefined =>
-  extras.find((e): e is ExtraEntry & { session: SessionInfo } => e.day === day && !!e.session);
+/** How the coach says it on Today and on its own page. */
+export const LEVEL_TITLES: Record<Level, string> = {
+  full: 'You are ready for today',
+  less: 'Go a little easier today',
+  light: 'An easy day today',
+};
+
+type Trained = ExtraEntry & { session: SessionInfo };
+/** The session that was done on a day: a guided one, or one of the planned kind that only the watch saw. */
+export const sessionOn = (trained: ExtraEntry[], day: string, planned?: Session['kind']): Trained | undefined =>
+  trained.filter((e): e is Trained => e.day === day && !!e.session).find((e) => !e.watch || e.session.kind === planned);
 
 /** Today's session, adjusted to how the player feels. */
 export function todaysSession(f: FitData, ctx: Context): Session | undefined {
-  const level = levelOn(f, ctx.today);
+  const level = levelOn(f, ctx.today, ctx.watch);
   const planned = weekPlan(f, ctx, level).find((s) => s.day === weekday(ctx.today));
   return planned && level === 'light' ? mobility(planned.day, ctx.injury, 'Easy mobility') : planned;
 }

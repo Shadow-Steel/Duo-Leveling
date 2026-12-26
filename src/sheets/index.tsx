@@ -12,6 +12,7 @@ import { GoalSheet, WizardSheet } from './Goals';
 import { GuideSheet, OwnSheet, SafetySheet, SwapSheet } from './Guide';
 import { KitSheet } from './Kit';
 import { SessionSheet } from './Session';
+import { BrandSheet, ShortcutSheet, WatchSheet } from './Watch';
 
 /** The full-screen page for what was opened. */
 export function SheetView({ page, app, update }: { page: SheetPage; app: AppModel; update: AppUpdate }) {
@@ -46,6 +47,12 @@ export function SheetView({ page, app, update }: { page: SheetPage; app: AppMode
       return <Calendar app={app} />;
     case 'journal':
       return <Journal app={app} />;
+    case 'watch':
+      return <WatchSheet app={app} />;
+    case 'brand':
+      return <BrandSheet app={app} brand={page.brand} />;
+    case 'shortcut':
+      return <ShortcutSheet app={app} />;
     case 'settings':
       return <Settings app={app} update={update} />;
   }

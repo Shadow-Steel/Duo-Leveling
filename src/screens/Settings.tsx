@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import React, { useState } from 'react';
-import { Share, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Sheet } from '../components/kit';
+import { Platform, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { LinkCard, Sheet } from '../components/kit';
 import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui';
 import { PushCard } from '../components/PushCard';
 import { MAX_MEMBERS } from '../config';
@@ -11,6 +11,7 @@ import { normalizeCode, prettyCode } from '../ids';
 import { colors, display } from '../theme';
 import type { AppUpdate } from '../updates';
 import { AppModel, JoinMode } from '../useApp';
+import { BRANDS } from '../watch/data';
 import { GroupPicker } from './Onboarding';
 
 const UPDATE_TEXT = {
@@ -42,7 +43,8 @@ function UpdateCard({ update }: { update: AppUpdate }) {
 }
 
 export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) {
-  const { back } = useFlow();
+  const { back, open } = useFlow();
+  const { brand } = app.watch.data;
   const p = app.profile!;
   const [name, setName] = useState(p.name);
   const [hour, setHour] = useState(p.reminderHour);
@@ -77,6 +79,12 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
 
   return (
     <Sheet title="Settings" onBack={back}>
+      <LinkCard
+        icon="watch"
+        title="Watch"
+        detail={brand ? `${BRANDS[brand].name}, connected` : 'Not connected'}
+        onPress={() => open({ kind: 'watch' })}
+      />
       <SystemWindow title="Daily reminder">
         <View style={styles.timeRow}>
           <Stepper value={hour} onChange={setHour} min={0} max={23} format={pad2} />
@@ -152,8 +160,9 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
 
       <GlowButton label="Erase all data" small outline color={colors.danger} onPress={confirmReset} style={{ marginTop: 16 }} />
       <Text style={[styles.note, { textAlign: 'center', marginTop: 16 }]}>
-        Duo Leveling · no account. Your history, goals, equipment, habits, weight and
-        injuries live on this phone. Your party sees your reps, player stats, that you trained and your raid damage.
+        Duo Leveling · no account. Your history, goals, equipment, habits, weight, injuries and what your watch tells
+        live on this phone. Your party sees your reps, player stats, that you trained and your raid damage.
+        {Platform.OS === 'android' ? " If you use Google's phone backup, a copy sits in your own Google account." : ''}
         {process.env.EXPO_PUBLIC_BUILD ? ` Build ${process.env.EXPO_PUBLIC_BUILD}.` : ''}
       </Text>
     </Sheet>

@@ -36,10 +36,13 @@ export const logGoal = (f: FitData, id: string, day: string, value: number) =>
   }));
 
 export const toggleGoalDay = (f: FitData, id: string, day: string) =>
-  changeGoal(f, id, 'days', (g) => ({
-    ...g,
-    did: g.did.includes(day) ? g.did.filter((d) => d !== day) : [...g.did, day].sort(),
-  }));
+  changeGoal(f, id, 'days', (g) => {
+    const undo = g.did.includes(day);
+    const did = undo ? g.did.filter((d) => d !== day) : [...g.did, day].sort();
+    if (!g.watch) return { ...g, did };
+    const not = (g.not ?? []).filter((d) => d !== day);
+    return { ...g, did, not: undo ? [...not, day] : not };
+  });
 
 export const toggleGoalStep = (f: FitData, id: string, index: number) =>
   changeGoal(f, id, 'steps', (g) => ({

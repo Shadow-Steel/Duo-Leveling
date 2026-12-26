@@ -38,17 +38,19 @@ export interface NumberGoal extends GoalBase {
   from: number;
   to: number;
   log: [day: string, value: number][];
-  /** Fills in by itself: the best day of pushups, the weight, or the kilos lost. */
-  auto?: 'pushups' | 'weight' | 'lost';
+  /** Fills in by itself: the best day of pushups, the weight, the kilos lost, or what the watch sees. */
+  auto?: 'pushups' | 'weight' | 'lost' | 'watch';
 }
 export interface DaysGoal extends GoalBase {
   kind: 'days';
   perWeek: number;
   did: string[]; // days
+  watch?: true; // the watch fills it in
+  not?: string[]; // days the player took back, so the watch leaves them alone
 }
 export interface StepsGoal extends GoalBase {
   kind: 'steps';
-  steps: { text: string; done: boolean }[];
+  steps: { text: string; done: boolean; seen?: string }[]; // `seen` is the day the watch saw it done
 }
 export type Goal = NumberGoal | DaysGoal | StepsGoal;
 

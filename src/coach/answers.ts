@@ -3,6 +3,8 @@ import { possibleAt, sessionOn } from '../fit/week';
 import { sessionsIn } from '../fit/recovery';
 import { addDays, parseDay, weekStart } from '../logic';
 import { STATS, Stat } from '../types';
+import { bodyOn, hoursText, lastNights, restWeeks, trainedWith } from '../watch/body';
+import { emptyWatch } from '../watch/data';
 import { bmiFor, isAdult, round1, weightNow } from './body';
 import { Area } from './injury';
 import { LineId, LINES } from './lines';
@@ -101,15 +103,80 @@ function goalReply(f: Facts): Reply {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+
+/** "about an hour and a half" */
+function aboutHours(min: number): string {
+  const halves = Math.round(min / 30);
+  const hours = Math.floor(halves / 2);
+  if (halves < 2) return 'half an hour';
+  if (halves % 2) return hours === 1 ? 'an hour and a half' : `${NUMBERS[hours] ?? hours} and a half hours`;
+  return hours === 1 ? 'an hour' : `${NUMBERS[hours] ?? hours} hours`;
+}
+
+/** Last night next to the player's own usual. */
+function sleepReply(f: Facts): Reply {
+  const { today, watch = emptyWatch } = f;
+  const say = 'sleep';
+  if (!watch.on.includes('sleep'))
+    return { say, text: "I can't see your sleep. Allow it under Your watch, or tell me with three taps." };
+  const { sleep, usualSleep: usual, low } = bodyOn(watch, today);
+  if (sleep === undefined)
+    return {
+      say,
+      text: 'Last night has not arrived from your watch yet. You can also tell me with three taps on Today.',
+    };
+  const now = hoursText(sleep);
+  if (usual === undefined) return { say, text: `${now}. A few more nights, and I know what is usual for you.` };
+  const by = sleep - usual;
+  if (low.includes('sleep')) {
+    const short = lastNights(watch, today).filter((n) => n.min !== undefined && n.min < usual - 60).length;
+    const what = `${now}, about ${aboutHours(-by)} less than your usual.`;
+    return short > 1
+      ? {
+          say,
+          text: `${what} That makes ${NUMBERS[short]} short nights in a week. Go to bed earlier for a few days. Your body does its repairs while you sleep.`,
+        }
+      : {
+          say,
+          text: `${what} One short night is no problem. Go to bed a little earlier tonight, and I go back to full sessions.`,
+        };
+  }
+  return {
+    say,
+    text:
+      by >= 30
+        ? `${now}, about ${aboutHours(by)} more than your usual. Good.`
+        : `${now}, close to your usual ${hoursText(usual)}. ${usual >= 420 ? 'Keep it like that.' : 'Aim for seven to nine hours, a little earlier each night.'}`,
+  };
+}
+
+/** How the resting heart rate moved over the last weeks, when there are enough of them. */
+function heartText(f: Facts): string | null {
+  const weeks = f.watch ? restWeeks(f.watch, f.today) : [];
+  const from = weeks.findIndex((v) => v !== undefined);
+  const to = weeks.findLastIndex((v) => v !== undefined);
+  if (from < 0 || to - from < 3) return null;
+  const [a, b] = [weeks[from]!, weeks[to]!];
+  const span = `in ${NUMBERS[to - from + 1]} weeks`;
+  if (b <= a - 1)
+    return `Your resting heart rate went from ${a} to ${b} ${span}. Your heart needs fewer beats for the same work.`;
+  if (b >= a + 3)
+    return `Your resting heart rate went up from ${a} to ${b} ${span}. Tiredness, stress or a cold can do that, so take it easy.`;
+  return `Your resting heart rate stayed at about ${b} ${span}.`;
+}
+
 function fitterReply(f: Facts): Reply {
   const monday = weekStart(f.today);
+  const trained = f.watch ? trainedWith(f.extras, f.watch) : f.extras;
   const sessions = (from: number) =>
-    [0, 1, 2, 3].reduce((n, w) => n + sessionsIn(f.extras, addDays(monday, -7 * (from + w))), 0);
+    [0, 1, 2, 3].reduce((n, w) => n + sessionsIn(trained, addDays(monday, -7 * (from + w))), 0);
   const [now, before] = [sessions(0), sessions(4)];
   const reps = insights({ ...f, coach: { ...f.coach, forgot: [] } }).reps;
   const g = mainGoal(f.fit.goals, f.fit.main);
   const m = measuresOf(f);
-  const out: string[] = [];
+  const heart = heartText(f);
+  const out: string[] = heart ? [heart] : [];
   if (reps?.grown) {
     const [a, b] = [Math.round(reps.first.push), Math.round(reps.now.push)];
     out.push(a === b ? `You hold steady at about ${b} pushups a day.` : `You went from about ${a} to ${b} pushups a day.`);
@@ -178,6 +245,7 @@ export function answer(f: Facts, question: string, streak: number): Reply {
       say: 'muscle',
       text: 'For more muscle, slow your pushups down: three seconds down, one second up. Add a few reps each week, eat enough protein and sleep well, because muscle grows while you rest.',
     };
+  if (is(/\bslept\b|(did|do) i sleep|my sleep|last night/i)) return sleepReply(f);
   if (is(/water|drink|thirst|hydrat/i)) return only('water');
   if (is(/sleep|\brest\b/i)) return only('sleep');
   if (is(/goal|doing|progress|in time/i)) return goalReply(f);

@@ -1,3 +1,5 @@
+import type { Activity } from './watch/data';
+
 export type AbExercise = 'Sit-ups' | 'Crunches' | 'Leg raises' | 'Bicycle crunches' | 'Flutter kicks' | 'Other';
 
 export const AB_EXERCISES: AbExercise[] = [
@@ -51,15 +53,17 @@ export interface ExtraEntry {
   trains?: Stat[]; // set when the player chose the stats; otherwise the name decides
   at: string;
   session?: SessionInfo; // a guided session from the weekly plan
+  watch?: Activity; // only in the lists of watch/body.ts, never saved or shared
 }
 
 /** What a guided session was, beside its name and minutes. */
 export interface SessionInfo {
-  kind: 'lift' | 'run' | 'move';
+  kind: 'lift' | 'run' | 'move' | 'sport'; // sport only comes from a watch
   hits: string[]; // the muscles it worked
   hard: boolean; // a full session, not a shortened one
   share: number; // 0 to 1, less when it was ended early
   felt?: 'Easy' | 'Right' | 'Hard';
+  from?: string; // when it started, ISO
 }
 
 export interface Note {

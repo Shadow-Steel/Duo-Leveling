@@ -5,6 +5,7 @@ import { emptyFit, FitData, goalsFromCoach } from './fit/data';
 import { readGoal } from './fit/goals';
 import { dayKey } from './logic';
 import { ExtraEntry, GroupState, LogEntry, Notes, Profile } from './types';
+import { emptyWatch, WatchData } from './watch/data';
 
 const K = {
   profile: 'duolvl.profile.v1',
@@ -18,6 +19,7 @@ const K = {
   training: 'duolvl.training.v1',
   coach: 'duolvl.coach.v1',
   fit: 'duolvl.fit.v1',
+  watch: 'duolvl.watch.v1',
 };
 
 async function read<T>(key: string, fallback: T): Promise<T> {
@@ -91,6 +93,9 @@ export async function loadFit(coach: CoachData): Promise<FitData> {
   return fit;
 }
 export const saveFit = (f: FitData) => write(K.fit, f);
+
+export const loadWatch = async () => ({ ...emptyWatch, ...(await read<Partial<WatchData>>(K.watch, {})) });
+export const saveWatch = (w: WatchData) => write(K.watch, w);
 
 export async function resetAll() {
   await AsyncStorage.multiRemove(Object.values(K));

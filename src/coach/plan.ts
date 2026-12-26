@@ -9,6 +9,8 @@ import { ExtraEntry, LogEntry, Profile, Stat, Swap, Unit } from '../types';
 import { round1, weightNow } from './body';
 import { CoachData, Trait } from './data';
 import { needsRest, swapFor } from './injury';
+import { activityOn } from '../watch/body';
+import { emptyWatch, WatchData } from '../watch/data';
 import { guessStats, lowestStat, statPoints } from './stats';
 
 // What the coach works out from the player's own logs, and the plan it makes from that. All on this phone.
@@ -21,6 +23,7 @@ export interface Facts {
   rest: ReadonlySet<string>;
   coach: CoachData;
   fit: FitData;
+  watch?: WatchData; // what the watch said, once one is connected
 }
 
 export interface Learned {
@@ -200,7 +203,8 @@ const STEP = 2; // reps added or taken off for each workout that felt easy or ha
 export function planFor(f: Facts, i: Insights = insights(f)): Plan {
   const { injury } = f.coach;
   if (needsRest(injury)) return { kind: 'rest', pushups: 0, abs: 0, swap: null, session: null, extra: null };
-  const session = todaysSession(f.fit, { today: f.today, injury, extras: f.extras }) ?? null;
+  const { today, extras, watch = emptyWatch } = f;
+  const session = todaysSession(f.fit, { today, injury, extras, watch }) ?? null;
   const swap = swapFor(injury, f.profile.abExercise);
   if (swap) return { kind: 'recovery', pushups: PUSHUP_GOAL, abs: ABS_GOAL, swap, session, extra: null };
 
@@ -220,7 +224,7 @@ export function planFor(f: Facts, i: Insights = insights(f)): Plan {
     abs: Math.max(ABS_GOAL, Math.round(abs + by)),
     swap: null,
     session,
-    extra: session || sessionOn(f.extras, f.today) ? null : extraFor(stat, f.extras),
+    extra: session || sessionOn(extras, today) || activityOn(watch, today, extras) ? null : extraFor(stat, extras),
   };
 }
 

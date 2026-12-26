@@ -5,6 +5,7 @@ import { GoalChart, niceDate } from '../components/GoalChart';
 import { Icon } from '../components/icons';
 import { Card, Chips, Cta, Fact, Field, Note, Option, Seg, Sheet, text, Tick } from '../components/kit';
 import { Bar, SystemWindow } from '../components/ui';
+import { WatchChip } from '../components/watch';
 import { confirmDestructive } from '../confirm';
 import { Goal, MAX_FOCUS } from '../fit/data';
 import { logGoal, removeGoal, saveGoal, toggleGoalDay, toggleGoalStep } from '../fit/edit';
@@ -28,6 +29,7 @@ import {
   toNumber,
   valueNow,
 } from '../fit/goals';
+import { LONG_DAYS, weekday } from '../fit/week';
 import { useFlow } from '../flow/context';
 import { useBack } from '../flow/useBack';
 import { usePlan } from '../flow/usePlan';
@@ -35,6 +37,8 @@ import { addDays, parseDay } from '../logic';
 import { PaceText } from '../screens/Plan';
 import { colors, display } from '../theme';
 import type { AppModel } from '../useApp';
+import { canFill, isFilled } from '../watch/goals';
+import { PHONE } from '../watch/health';
 import { slow } from './Guide';
 
 // ---- One goal --------------------------------------------------------------------------
@@ -75,6 +79,11 @@ export function GoalSheet({ app, id }: { app: AppModel; id: string }) {
     >
       <Text style={text.ask}>{g.text}</Text>
       {g.why ? <Text style={text.dim}>{g.why}</Text> : null}
+      {isFilled(g, app.watch.data) ? (
+        <View style={{ marginTop: 10 }}>
+          <WatchChip>Your watch fills this in</WatchChip>
+        </View>
+      ) : null}
       {reached(g, m) ? (
         <SystemWindow accent={colors.gold}>
           <Text style={s.reached}>Goal reached</Text>
@@ -105,13 +114,19 @@ export function GoalSheet({ app, id }: { app: AppModel; id: string }) {
         ) : (
           <View style={{ marginTop: 6 }}>
             {g.steps.map((step, i) => (
-              <Tick
-                key={`${i}${step.text}`}
-                line={i > 0}
-                label={step.text}
-                on={step.done}
-                onPress={() => setFit((f) => toggleGoalStep(f, id, i))}
-              />
+              <View key={`${i}${step.text}`}>
+                <Tick
+                  line={i > 0}
+                  label={step.text}
+                  on={step.done}
+                  onPress={() => setFit((f) => toggleGoalStep(f, id, i))}
+                />
+                {step.done && step.seen ? (
+                  <View style={s.seen}>
+                    <WatchChip>{`Seen by your watch ${dayWords(step.seen, today)}`}</WatchChip>
+                  </View>
+                ) : null}
+              </View>
             ))}
           </View>
         )}
@@ -121,7 +136,7 @@ export function GoalSheet({ app, id }: { app: AppModel; id: string }) {
         <Card>
           <Text style={text.small}>This fills in by itself. I take your best day of the last two weeks.</Text>
         </Card>
-      ) : g.auto ? (
+      ) : g.auto && g.auto !== 'watch' ? (
         <Card>
           <Text style={text.small}>This follows the weight you save on the Body page.</Text>
           <Cta quiet label="Save my weight" onPress={() => open({ kind: 'coach', page: 'Body' })} />
@@ -160,6 +175,10 @@ export function GoalSheet({ app, id }: { app: AppModel; id: string }) {
     </Sheet>
   );
 }
+
+/** "today", "on Sunday" or "on 3 December" */
+const dayWords = (day: string, today: string) =>
+  day === today ? 'today' : `on ${day > addDays(today, -7) ? LONG_DAYS[weekday(day)] : niceDate(day, false)}`;
 
 // ---- Writing one -----------------------------------------------------------------------
 
@@ -319,6 +338,16 @@ export function WizardSheet({ app, id }: { app: AppModel; id?: string }) {
               ) : null}
             </>
           )}
+          {canFill(d, app.watch.data, PHONE) && !(d.kind === 'number' && isBodyWeight(d)) ? (
+            <View style={{ marginTop: 14 }}>
+              <Tick
+                line={false}
+                label="Let my watch fill this in"
+                on={d.watch}
+                onPress={() => set({ watch: !d.watch })}
+              />
+            </View>
+          ) : null}
           {refusal ? (
             <>
               <Note bad>{refusal.text}</Note>
@@ -437,6 +466,7 @@ function DayChooser({ value, min, onChange }: { value: string; min: string; onCh
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
+  seen: { paddingLeft: 38, paddingBottom: 10 },
   half: { flex: 1, marginTop: 0 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   reached: { color: colors.gold, fontFamily: display, fontSize: 24, textAlign: 'center', marginTop: 6 },

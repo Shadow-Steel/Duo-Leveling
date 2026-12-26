@@ -5,13 +5,14 @@ import { Icon, IconName } from '../components/icons';
 import { Card, Cta, IconButton, LinkCard, Page, Section, Tick } from '../components/kit';
 import { SessionList } from '../components/moves';
 import { PushCard } from '../components/PushCard';
+import { BodyNumbers, PasteCard, WatchChip } from '../components/watch';
 import { QuestCard } from '../components/QuestCard';
 import { Bar, RankBadge, SystemWindow } from '../components/ui';
 import { Workouts } from '../components/Workouts';
 import { needsRest } from '../coach/injury';
 import type { HabitDay, Level } from '../fit/data';
 import { setHabit } from '../fit/edit';
-import { LONG_DAYS, placeOf, weekday } from '../fit/week';
+import { LEVEL_TITLES, LONG_DAYS, placeOf, Session, weekday } from '../fit/week';
 import { useFlow } from '../flow/context';
 import { usePlan } from '../flow/usePlan';
 import { FORMS } from '../fx/engine';
@@ -19,6 +20,8 @@ import { FxView } from '../fx/FxView';
 import { needsHomeScreenInstall } from '../notifications';
 import { colors, display, displayBold } from '../theme';
 import type { AppModel } from '../useApp';
+import { activityOn, hoursText } from '../watch/body';
+import { PHONE } from '../watch/health';
 
 function AlertsCard({ app }: { app: AppModel }) {
   if (needsHomeScreenInstall())
@@ -85,10 +88,61 @@ const FEELING: Record<Level, { title: string; detail: string }> = {
   light: { title: 'An easy day today', detail: 'It still counts for your week.' },
 };
 
+/** How today stands, in the words of the coach, when a watch told it. */
+function detailFor(level: Level, session: Session | undefined, tired: boolean): string {
+  if (level === 'light') return `${session ? 'Mobility only. ' : ''}It still counts for your week.`;
+  if (level === 'full')
+    return session ? 'Full session. Enjoy it.' : 'No session is planned. Your quest is all you need.';
+  const why = tired ? 'Your body is still catching up. ' : '';
+  if (!session) return `${why}Good that there is no session today.`;
+  return `${why}${session.kind === 'lift' ? 'I took one set off each exercise.' : session.kind === 'run' ? 'I made your run shorter.' : 'Slow and easy today.'}`;
+}
+
+/** What the watch says about today, or the three questions when it doesn't know enough. */
+function Feeling({ app }: { app: AppModel }) {
+  const { open } = useFlow();
+  const { level, session, body } = usePlan(app);
+  const watch = app.watch.data;
+  const numbers = body.sleep !== undefined || body.rest !== undefined || body.steps !== undefined;
+  if (watch.brand && level)
+    return (
+      <LinkCard
+        icon="chat"
+        title={LEVEL_TITLES[level]}
+        detail={detailFor(level, session, body.low.length > 0)}
+        onPress={() => open({ kind: 'coach' })}
+      >
+        {numbers ? <BodyNumbers body={body} /> : null}
+      </LinkCard>
+    );
+  const feeling = level && FEELING[level];
+  return (
+    <>
+      <LinkCard
+        icon={level === 'full' ? 'ok' : 'chat'}
+        title={feeling?.title ?? 'How do you feel?'}
+        detail={feeling?.detail ?? "Three taps and I adjust today's session"}
+        onPress={() => open({ kind: 'check' })}
+      >
+        {watch.brand && numbers ? <BodyNumbers body={body} /> : null}
+      </LinkCard>
+      {watch.brand ? null : (
+        <LinkCard
+          icon="watch"
+          title="Connect your watch"
+          detail="Then your sleep and heart rate do the telling"
+          onPress={() => open({ kind: 'watch' })}
+        />
+      )}
+    </>
+  );
+}
+
 function SessionCard({ app }: { app: AppModel }) {
   const { open, go, startSession } = useFlow();
   const { fit } = app;
-  const { session, done, sets, next, level } = usePlan(app);
+  const { session, done, sets, next, level, zone } = usePlan(app);
+  const seen = activityOn(app.watch.data, app.today, app.extras);
   const seeYou = next === undefined ? 'Done.' : `Done. See you ${LONG_DAYS[next]}.`;
 
   if (needsRest(app.coach.injury))
@@ -106,7 +160,19 @@ function SessionCard({ app }: { app: AppModel }) {
           <Text style={[s.title, { flex: 1 }]}>{done.name}</Text>
           <Text style={s.minutes}>{done.amount} min</Text>
         </View>
+        {done.watch ? <WatchChip /> : null}
         <DoneLine text={seeYou} />
+      </Card>
+    );
+  if (!session && seen)
+    return (
+      <Card>
+        <View style={s.row}>
+          <Text style={[s.title, { flex: 1 }]}>{seen.name}</Text>
+          <Text style={s.minutes}>{seen.min} min</Text>
+        </View>
+        <WatchChip />
+        <Text style={[s.dim, { marginTop: 8 }]}>No session is planned today. Your quest is all you need.</Text>
       </Card>
     );
   if (!session)
@@ -135,7 +201,7 @@ function SessionCard({ app }: { app: AppModel }) {
         <Text style={s.minutes}>{session.minutes} min</Text>
       </View>
       <View style={{ marginTop: 10 }}>
-        <SessionList session={session} fit={fit} sets={sets} />
+        <SessionList session={session} fit={fit} sets={sets} zone={zone} />
       </View>
       {done ? (
         <DoneLine text={seeYou} />
@@ -171,6 +237,7 @@ const amount = (key: Counted, n: number, goal: number) =>
 function Habits({ app }: { app: AppModel }) {
   const { today, fit, setFit } = app;
   const day = fit.habits[today] ?? {};
+  const seen = app.watch.data.days[today] ?? {};
   const own = day.own ?? [];
   const change = (key: Counted, by: number, most: number) =>
     setFit((f) => {
@@ -182,6 +249,17 @@ function Habits({ app }: { app: AppModel }) {
       <View style={s.rings}>
         {HABITS.map(({ key, name, goal, most, step, color }) => {
           const n = day[key] ?? 0;
+          const watched = key === 'sleep' ? seen.sleep : key === 'steps' ? seen.steps : undefined;
+          if (watched !== undefined) {
+            const said = key === 'sleep' ? hoursText(watched) : watched.toLocaleString('en');
+            return (
+              <View key={key} accessible accessibilityLabel={`${name}, ${said}, from your watch`} style={s.habit}>
+                <HabitRing share={watched / (key === 'sleep' ? goal * 60 : goal)} icon={key} color={color} seen />
+                <Text style={s.habitName}>{name}</Text>
+                <Text style={s.habitCount}>{said}</Text>
+              </View>
+            );
+          }
           return (
             <Pressable
               key={key}
@@ -221,12 +299,20 @@ function Habits({ app }: { app: AppModel }) {
 
 export function Today({ app }: { app: AppModel }) {
   const { open } = useFlow();
-  const { level } = usePlan(app);
-  const feeling = level && FEELING[level];
+  const { data, busy, refresh } = app.watch;
   return (
     <Page
       top={<Header today={app.today} />}
-      refresh={<RefreshControl refreshing={app.syncing} onRefresh={app.sync} tintColor={colors.glow} />}
+      refresh={
+        <RefreshControl
+          refreshing={app.syncing || busy}
+          onRefresh={() => {
+            app.sync();
+            refresh();
+          }}
+          tintColor={colors.glow}
+        />
+      }
     >
       <AlertsCard app={app} />
       {app.news ? (
@@ -237,12 +323,8 @@ export function Today({ app }: { app: AppModel }) {
         </Pressable>
       ) : null}
       <QuestCard app={app} />
-      <LinkCard
-        icon={level === 'full' ? 'ok' : 'chat'}
-        title={feeling?.title ?? 'How do you feel?'}
-        detail={feeling?.detail ?? "Three taps and I adjust today's session"}
-        onPress={() => open({ kind: 'check' })}
-      />
+      {data.brand && PHONE === 'iphone' ? <PasteCard app={app} morning /> : null}
+      <Feeling app={app} />
       <Section title="Today's session" />
       <SessionCard app={app} />
       <Section title="Habits" action="Add your own" onAction={() => open({ kind: 'habit' })} />

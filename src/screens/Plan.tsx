@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { GoalChart } from '../components/GoalChart';
 import { Icon } from '../components/icons';
-import { Card, Chips, Cta, IconButton, Note, Page, Section, Seg } from '../components/kit';
+import { Card, Chips, Cta, IconButton, LinkCard, Note, Page, Section, Seg } from '../components/kit';
 import { SessionList } from '../components/moves';
 import { Bar } from '../components/ui';
+import { WatchChip } from '../components/watch';
 import { MAX_PLACES, MINUTES, Minutes } from '../fit/data';
 import { savePlace } from '../fit/edit';
 import { goalShare, onTrack, reached, stateText } from '../fit/goals';
@@ -17,6 +18,9 @@ import { uuid } from '../ids';
 import { addDays, weekStart } from '../logic';
 import { colors, display } from '../theme';
 import type { AppModel } from '../useApp';
+import { activityOn, isCardio, updateText } from '../watch/body';
+import { Activity, BRAND_NAMES, BRANDS } from '../watch/data';
+import { isFilled } from '../watch/goals';
 
 export function PaceText({ goal, measures }: { goal: Goal; measures: Measures }) {
   if (reached(goal, measures)) return <Text style={[s.pace, { color: colors.gold }]}>Reached</Text>;
@@ -37,6 +41,7 @@ const KIND = {
 function WeekRow({
   week,
   doneOn,
+  seenOn,
   today,
   value,
   editing,
@@ -44,6 +49,7 @@ function WeekRow({
 }: {
   week: Session[];
   doneOn: (day: number) => boolean;
+  seenOn: (day: number) => Activity | undefined; // by the watch
   today: number;
   value: number;
   editing: boolean;
@@ -55,7 +61,12 @@ function WeekRow({
         const x = week.find((w) => w.day === i);
         const done = doneOn(i);
         const missed = !!x && !done && i < today;
-        const { icon, color } = x ? KIND[x.kind] : { icon: null, color: colors.edge };
+        const seen = x || done ? undefined : seenOn(i);
+        const { icon, color } = x
+          ? KIND[x.kind]
+          : seen
+            ? { icon: 'watch' as const, color: colors.gold }
+            : { icon: null, color: colors.edge };
         const on = editing ? !!x : i === value;
         return (
           <Pressable
@@ -63,7 +74,7 @@ function WeekRow({
             onPress={() => onPress(i)}
             accessibilityRole={editing ? 'checkbox' : 'button'}
             accessibilityState={editing ? { checked: on } : { selected: on }}
-            accessibilityLabel={`${LONG_DAYS[i]}, ${x ? x.name : 'rest'}${done ? ', done' : missed ? ', missed' : ''}`}
+            accessibilityLabel={`${LONG_DAYS[i]}, ${x ? x.name : seen ? `${seen.name}, from your watch` : 'rest'}${done ? ', done' : missed ? ', missed' : ''}`}
             style={[s.day, on && s.dayOn]}
           >
             <Text style={[s.dayName, on && { color: '#fff' }, i === today && !on && { color: colors.glow }]}>{name}</Text>
@@ -91,7 +102,8 @@ function WeekRow({
 export function Plan({ app, note }: { app: AppModel; note?: string }) {
   const { open, startSession } = useFlow();
   const { today, fit, setFit, extras } = app;
-  const { measures: m, week, session: todays, sets, level, goal } = usePlan(app);
+  const { measures: m, week, session: todays, sets, level, goal, trained, zone } = usePlan(app);
+  const watch = app.watch.data;
   const now = weekday(today);
   const [day, setDay] = useState(now);
   const [editing, setEditing] = useState(false);
@@ -104,7 +116,11 @@ export function Plan({ app, note }: { app: AppModel; note?: string }) {
 
   const others = fit.goals.filter((g) => g !== goal);
   const shown = day === now ? todays : week.find((w) => w.day === day);
-  const doneOn = (d: number) => !!sessionOn(extras, addDays(weekStart(today), d));
+  const dateOf = (d: number) => addDays(weekStart(today), d);
+  const doneOn = (d: number) => !!sessionOn(trained, dateOf(d), week.find((w) => w.day === d)?.kind);
+  const seenOn = (d: number) => activityOn(watch, dateOf(d), extras);
+  const seen = seenOn(day);
+  const shorter = seen && week.find((w) => w.cut?.id === seen.id);
   const canTrain = !!shown && day !== now && !doneOn(now);
 
   const tapDay = (d: number) => {
@@ -142,6 +158,7 @@ export function Plan({ app, note }: { app: AppModel; note?: string }) {
           </View>
           <Text style={s.goal}>{goal.text}</Text>
           {goal.why ? <Text style={s.dim}>{goal.why}</Text> : null}
+          {isFilled(goal, watch) ? <WatchChip>Your watch fills this in</WatchChip> : null}
           {goal.kind === 'number' ? (
             <GoalChart goal={goal} measures={m} />
           ) : (
@@ -176,7 +193,10 @@ export function Plan({ app, note }: { app: AppModel; note?: string }) {
                 <Text style={[s.name, { flex: 1 }]}>{g.text}</Text>
                 <Icon name="go" size={18} color={colors.textDim} />
               </View>
-              <Text style={[s.dim, { marginTop: 4, marginBottom: 8 }]}>{stateText(g, m)}</Text>
+              <View style={s.state}>
+                <Text style={s.dim}>{stateText(g, m)}</Text>
+                {isFilled(g, watch) ? <WatchChip>Your watch fills this in</WatchChip> : null}
+              </View>
               <Bar value={goalShare(g, m)} max={100} color={colors.rival} height={8} />
             </Pressable>
           ))}
@@ -188,7 +208,15 @@ export function Plan({ app, note }: { app: AppModel; note?: string }) {
       </View>
       {note ? <Note>{note}</Note> : null}
       <Card>
-        <WeekRow week={week} doneOn={doneOn} today={now} value={day} editing={editing} onPress={tapDay} />
+        <WeekRow
+          week={week}
+          doneOn={doneOn}
+          seenOn={seenOn}
+          today={now}
+          value={day}
+          editing={editing}
+          onPress={tapDay}
+        />
         {editing ? (
           <Text style={[s.dim, { marginTop: 10 }]}>
             Tap the days you want to train. {fit.days.length} {fit.days.length === 1 ? 'day' : 'days'} chosen.
@@ -196,7 +224,7 @@ export function Plan({ app, note }: { app: AppModel; note?: string }) {
         ) : (
           <View style={{ marginTop: 14 }}>
             <View style={s.between}>
-              <Text style={[s.title, { flex: 1 }]}>{shown?.name ?? 'Rest'}</Text>
+              <Text style={[s.title, { flex: 1 }]}>{shown?.name ?? seen?.name ?? 'Rest'}</Text>
               <Text style={s.dim}>
                 {day === now ? 'Today' : LONG_DAYS[day]}
                 {shown ? `, ${shown.minutes} min` : ''}
@@ -217,6 +245,7 @@ export function Plan({ app, note }: { app: AppModel; note?: string }) {
                   session={shown}
                   fit={fit}
                   sets={sets}
+                  zone={zone}
                   right={(move) => (
                     <IconButton
                       plain
@@ -228,13 +257,27 @@ export function Plan({ app, note }: { app: AppModel; note?: string }) {
                   )}
                 />
               </View>
-            ) : (
+            ) : seen ? null : (
               <Text style={[s.dim, { marginTop: 6 }]}>
                 {app.coach.injury && !week.length
                   ? 'Training sessions wait until your injury has healed.'
                   : 'Only the daily quest. Muscle grows while you rest.'}
               </Text>
             )}
+            {seen ? (
+              <View style={{ marginTop: 8, gap: 6 }}>
+                <Text style={s.seen}>
+                  {shown ? `${seen.name}, ` : ''}
+                  {seen.min} minutes{seen.hr ? `, average ${seen.hr} beats a minute` : ''}.
+                </Text>
+                <WatchChip />
+                {isCardio(seen) ? (
+                  <Text style={s.dim}>
+                    I count it as cardio{shorter ? `, so ${shorter.day === now ? 'today' : LONG_DAYS[shorter.day]}'s run is shorter` : ''}.
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
             {canTrain && level !== 'light' ? (
               <Cta quiet icon="play" label="Do this one today" onPress={() => startSession(day)} />
             ) : null}
@@ -274,6 +317,16 @@ export function Plan({ app, note }: { app: AppModel; note?: string }) {
           </Pressable>
         ))}
       </Card>
+      <LinkCard
+        icon="watch"
+        title={
+          watch.brand
+            ? `${BRANDS[watch.brand].name} watch connected`.replace('Watch watch', 'Watch')
+            : 'Connect your watch'
+        }
+        detail={watch.brand ? updateText(watch, today) : BRAND_NAMES}
+        onPress={() => open({ kind: 'watch' })}
+      />
     </Page>
   );
 }
@@ -305,6 +358,8 @@ const s = StyleSheet.create({
   title: { color: colors.text, fontFamily: display, fontSize: 18, lineHeight: 23 },
   name: { color: colors.text, fontFamily: display, fontSize: 16, lineHeight: 21 },
   dim: { color: colors.textDim, fontSize: 14, lineHeight: 20 },
+  seen: { color: colors.text, fontSize: 15.5, lineHeight: 22 },
+  state: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, marginTop: 4, marginBottom: 8 },
   list: { paddingVertical: 4 },
   other: { paddingVertical: 13 },
   hair: { borderTopWidth: 1, borderColor: colors.hair },

@@ -7,13 +7,16 @@ import { insights, learned, planFor } from '../../coach/plan';
 import { Pain } from '../../coach/injury';
 import { Listed } from '../../components/kit';
 import { GlowButton, Pill, SystemWindow } from '../../components/ui';
+import { WatchChip } from '../../components/watch';
 import type { Level } from '../../fit/data';
-import { easyWeek, levelOn, Session, sessionOn } from '../../fit/week';
+import { easyWeek, LEVEL_TITLES, LONG_DAYS, Session, weekday } from '../../fit/week';
 import { useFlow } from '../../flow/context';
+import { usePlan } from '../../flow/usePlan';
 import { FxView } from '../../fx/FxView';
-import { isCleared } from '../../logic';
+import { addDays, isCleared } from '../../logic';
 import { colors } from '../../theme';
 import type { AppModel } from '../../useApp';
+import { activityOn, hoursText } from '../../watch/body';
 import type { PageProps } from '../Coach';
 import { coachStyles as cs, Item } from './shared';
 
@@ -25,6 +28,7 @@ export interface Message {
 
 const QUESTIONS = [
   'My plan today',
+  'How did I sleep?',
   'Will I reach my goal in time?',
   'Am I getting fitter?',
   'What can I do at home?',
@@ -80,50 +84,95 @@ function PainCheck({ app, speak }: PageProps) {
   );
 }
 
-const LEVELS: Record<Level, string> = {
-  full: 'You are ready for today',
-  less: 'Go a little easier today',
-  light: 'An easy day today',
-};
+/** What the watch told the coach, next to what is usual for this player. */
+function Seen({ app }: { app: AppModel }) {
+  const { today, extras } = app;
+  const { data } = app.watch;
+  const { body } = usePlan(app);
+  const yesterday = addDays(today, -1);
+  const act = activityOn(data, today, extras) ?? activityOn(data, yesterday, extras);
+  const row = (title: string, value: string, detail: string | undefined, low?: boolean) => (
+    <Item key={title} title={title} detail={detail}>
+      <Text style={[cs.big, low && { color: colors.gold }]}>{value}</Text>
+    </Item>
+  );
+  const rows = [
+    body.sleep !== undefined &&
+      row(
+        'Sleep last night',
+        hoursText(body.sleep),
+        body.usualSleep !== undefined ? `Your usual is ${hoursText(body.usualSleep)}` : undefined,
+        body.low.includes('sleep'),
+      ),
+    body.rest !== undefined &&
+      row(
+        'Resting heart rate',
+        String(body.rest),
+        body.usualRest !== undefined ? `Your usual is ${body.usualRest}` : undefined,
+        body.low.includes('heart'),
+      ),
+    act &&
+      row(
+        `${act.name} ${act.day === today ? 'today' : 'yesterday'}`,
+        `${act.min} min`,
+        act.hr ? `Average ${act.hr} beats a minute` : undefined,
+      ),
+  ].filter(Boolean);
+  if (!data.brand || !rows.length) return null;
+  return (
+    <SystemWindow title="What I see" right={<WatchChip />}>
+      {rows}
+      {(body.rest ?? 0) > 100 ? (
+        <Text style={[cs.dim, { marginTop: 10, color: colors.gold }]}>
+          Your resting heart rate is above 100. If it stays there, tell a doctor.
+        </Text>
+      ) : null}
+    </SystemWindow>
+  );
+}
 
 /** What the coach did to today's session and why, and the player's last word on it. */
-function Changes({ app, session }: { app: AppModel; session: Session }) {
+function Changes({ app, session }: { app: AppModel; session: Session | null }) {
   const { open } = useFlow();
   const { fit, today, coach, setFit } = app;
-  const level = levelOn(fit, today);
+  const { level, week } = usePlan(app);
   const check = fit.check?.day === today ? fit.check : { day: today };
+  const later = week.find((w) => w.cut && w.day > weekday(today));
+  if (!session && !later) return null;
+  const because = (cut: Session['cut']) => (cut ? `, because ${cut.name.toLowerCase()} was cardio too` : '');
   const list = [
-    level === 'light'
+    session && level === 'light'
       ? "Easy mobility in place of today's session"
-      : level === 'less'
-        ? session.kind === 'run'
-          ? 'A shorter run today'
-          : session.kind === 'lift' && 'One set fewer on every exercise today'
-        : null,
-    easyWeek(fit, today) && session.kind === 'lift' && 'One set fewer this week, because last week felt too hard',
+      : session?.kind === 'run' && (level === 'less' || session.cut)
+        ? `A shorter run today${because(session.cut)}`
+        : session?.kind === 'lift' && level === 'less' && 'One set fewer on every exercise today',
+    later && `A shorter run on ${LONG_DAYS[later.day]}${because(later.cut)}`,
+    easyWeek(fit, today) && session?.kind === 'lift' && 'One set fewer this week, because last week felt too hard',
     coach.injury && `Nothing that loads your ${coach.injury.area.toLowerCase()}`,
   ].filter((x): x is string => !!x);
   const choose = (choice: Level) => setFit({ check: { ...check, choice } });
   return (
-    <SystemWindow title={level ? LEVELS[level] : 'How are you today?'}>
+    <SystemWindow title={level ? LEVEL_TITLES[level] : 'How are you today?'}>
       <Text style={cs.dim}>What I changed</Text>
       <Listed items={list.length ? list : ['Nothing today. Full session.']} icon="ok" />
-      <View style={[cs.row, { marginTop: 12 }]}>
-        <GlowButton
-          label="I feel fine, full session"
-          small
-          solid={level === 'full'}
-          onPress={() => choose('full')}
-          style={styles.choice}
-        />
-        <GlowButton
-          label="Make it an easy day"
-          small
-          solid={level === 'light'}
-          onPress={() => choose('light')}
-          style={styles.choice}
-        />
-      </View>
+      {session ? (
+        <View style={[cs.row, { marginTop: 12 }]}>
+          <GlowButton
+            label="I feel fine, full session"
+            small
+            solid={level === 'full'}
+            onPress={() => choose('full')}
+            style={styles.choice}
+          />
+          <GlowButton
+            label="Make it an easy day"
+            small
+            solid={level === 'light'}
+            onPress={() => choose('light')}
+            style={styles.choice}
+          />
+        </View>
+      ) : null}
       {level ? null : (
         <GlowButton
           label="Let me ask three questions"
@@ -133,7 +182,11 @@ function Changes({ app, session }: { app: AppModel; session: Session }) {
           style={{ marginTop: 8 }}
         />
       )}
-      <Text style={[cs.dim, { marginTop: 10 }]}>You always decide. These are estimates, not medical advice.</Text>
+      <Text style={[cs.dim, { marginTop: 10 }]}>
+        {app.watch.data.brand
+          ? 'You always decide. These are estimates from your own numbers, not medical advice. If your resting heart rate stays above 100, tell a doctor. Some medicines, such as beta blockers, keep it low, so then go by how you feel.'
+          : 'You always decide. These are estimates, not medical advice.'}
+      </Text>
     </SystemWindow>
   );
 }
@@ -158,6 +211,7 @@ export function Today({
 }) {
   const { me, duo, covered, celebrate, train, startSession } = useFlow();
   const { coach, today } = app;
+  const { done } = usePlan(app);
   const [question, setQuestion] = useState('');
   const [hurt, setHurt] = useState(false);
   const known = useMemo(() => insights(facts), [facts]);
@@ -168,7 +222,6 @@ export function Today({
   const [upper, core] = plan.swap ?? ['Pushups', app.profile!.abExercise];
   const extraDone = app.extras.some((e) => e.day === today && e.name === plan.extra?.name);
   const session = plan.session;
-  const done = sessionOn(app.extras, today);
   const felt = coach.feel.find(([d]) => d === today)?.[1];
   const trained = me.today.pushups + me.today.abs > 0;
 
@@ -233,7 +286,8 @@ export function Today({
       </SystemWindow>
 
       <PainCheck app={app} facts={facts} speak={speak} />
-      {session && !done ? <Changes app={app} session={session} /> : null}
+      <Seen app={app} />
+      <Changes app={app} session={done ? null : session} />
 
       {plan.kind === 'rest' ? (
         <SystemWindow title="Rest day" accent={colors.danger}>

@@ -3,7 +3,8 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { FitData } from '../fit/data';
 import type { ExerciseId } from '../fit/exercises';
 import { STILLS } from '../fit/stills';
-import { doseText, Move, placeOf, runText, Session } from '../fit/week';
+import { dayOf, doseText, Move, placeOf, runText, Session } from '../fit/week';
+import type { Zone } from '../flow/usePlan';
 import { useFlow } from '../flow/context';
 import { colors, display } from '../theme';
 import { Icon, IconName } from './icons';
@@ -60,11 +61,13 @@ export function SessionList({
   session,
   fit,
   sets,
+  zone,
   right,
 }: {
   session: Session;
   fit: FitData;
   sets: number;
+  zone?: Zone;
   right?: (m: Move) => ReactNode;
 }) {
   const { open } = useFlow();
@@ -72,11 +75,23 @@ export function SessionList({
     return (
       <View style={s.main}>
         <Thumb icon={session.kind === 'run' ? 'run' : 'stretch'} />
-        <Text style={s.plain}>
-          {session.kind === 'run'
-            ? runText(session)
-            : `Slow stretches for ${listOf(session.parts.map((p) => p.name.toLowerCase()))}.`}
-        </Text>
+        <View style={{ flex: 1 }}>
+          <Text style={s.plain}>
+            {session.kind === 'run'
+              ? runText(session)
+              : `Slow stretches for ${listOf(session.parts.map((p) => p.name.toLowerCase()))}.`}
+            {session.cut ? ` Shorter because of ${dayOf(session.cut)}.` : ''}
+          </Text>
+          {session.kind === 'run' && zone ? (
+            zone === 'age' ? (
+              <Text accessibilityRole="button" onPress={() => open({ kind: 'coach', page: 'Body' })} style={s.link}>
+                Add your age to see your easy heart rate
+              </Text>
+            ) : (
+              <Text style={s.zone}>Your easy zone: {zone.join(' to ')} beats a minute</Text>
+            )
+          ) : null}
+        </View>
       </View>
     );
   const place = placeOf(fit, session.day);
@@ -116,5 +131,7 @@ const s = StyleSheet.create({
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, minHeight: 72 },
   name: { color: colors.text, fontFamily: display, fontSize: 16, lineHeight: 20 },
   detail: { color: colors.textDim, fontSize: 14, lineHeight: 20 },
-  plain: { flex: 1, color: colors.text, fontSize: 15, lineHeight: 21 },
+  plain: { color: colors.text, fontSize: 15, lineHeight: 21 },
+  zone: { color: colors.fire, fontSize: 15, lineHeight: 21, fontWeight: '700', marginTop: 2 },
+  link: { color: colors.glow, fontSize: 15, lineHeight: 21, fontWeight: '600', paddingVertical: 8 },
 });

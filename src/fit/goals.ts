@@ -105,6 +105,7 @@ export interface Draft extends Read {
   why: string;
   date: string; // '' for none
   main: boolean;
+  watch: boolean; // let the watch fill it in
   seen: string | null; // the text that was read last, so a change is read again
 }
 
@@ -114,6 +115,7 @@ export const newDraft = (today: string, first: boolean): Draft => ({
   why: '',
   date: addDays(today, 84),
   main: first,
+  watch: false,
   seen: null,
 });
 
@@ -124,6 +126,7 @@ export const draftOf = (g: Goal, main: boolean): Draft => ({
   why: g.why ?? '',
   date: g.date ?? '',
   main,
+  watch: g.kind === 'number' ? g.auto === 'watch' : g.kind === 'days' && !!g.watch,
   seen: g.text,
   focus: g.focus,
   kind: g.kind,
@@ -226,19 +229,36 @@ export function goalFrom(d: Draft, old: Goal | undefined, today: string): Goal {
     ...(d.why.trim() ? { why: d.why.trim() } : {}),
     ...(d.date ? { date: d.date } : {}),
   };
-  if (d.kind === 'days')
-    return { ...base, kind: 'days', perWeek: d.perWeek, did: old?.kind === 'days' ? old.did : [] } satisfies DaysGoal;
+  if (d.kind === 'days') {
+    const { did = [], not } = old?.kind === 'days' ? old : {};
+    return {
+      ...base,
+      kind: 'days',
+      perWeek: d.perWeek,
+      did,
+      ...(d.watch ? { watch: true as const, ...(not ? { not } : {}) } : {}),
+    } satisfies DaysGoal;
+  }
   if (d.kind === 'steps') {
     const before = old?.kind === 'steps' ? old.steps : [];
     const steps = d.steps
       .map((s) => s.trim())
       .filter(Boolean)
-      .map((text) => ({ text, done: before.some((s) => s.text === text && s.done) }));
+      .map((text) => before.find((s) => s.text === text) ?? { text, done: false });
     return { ...base, kind: 'steps', steps } satisfies StepsGoal;
   }
   const from = toNumber(d.from);
   const unit = d.unit.trim();
-  const auto: NumberGoal['auto'] = unit === PUSHUPS_A_DAY ? 'pushups' : isBodyWeight(d) ? (/lost/.test(unit) ? 'lost' : 'weight') : undefined;
+  const auto: NumberGoal['auto'] =
+    unit === PUSHUPS_A_DAY
+      ? 'pushups'
+      : isBodyWeight(d)
+        ? /lost/.test(unit)
+          ? 'lost'
+          : 'weight'
+        : d.watch
+          ? 'watch'
+          : undefined;
   const same = old?.kind === 'number' && old.from === from && old.unit === unit;
   return {
     ...base,

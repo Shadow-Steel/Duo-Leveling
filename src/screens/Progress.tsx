@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { Card, Cta, ListRow, Page, Section, Seg } from '../components/kit';
-import { Icon, IconName } from '../components/icons';
+import { Card, Cta, IconBox, ListRow, Page, Section, Seg } from '../components/kit';
+import type { IconName } from '../components/icons';
 import { SeasonCard } from '../components/SeasonCard';
 import { Bar, SystemWindow, WeekDots } from '../components/ui';
+import { Beats, Nights, WatchChip } from '../components/watch';
 import type { Feel } from '../coach/data';
 import { MUSCLES, Muscle } from '../fit/exercises';
 import { goalShare, stateText } from '../fit/goals';
@@ -15,6 +16,7 @@ import { FxView } from '../fx/FxView';
 import { addDays, isCleared, weekStart } from '../logic';
 import { colors, display } from '../theme';
 import type { AppModel } from '../useApp';
+import { CARDIO_GOAL, cardioMinutes, hoursText, restWeeks } from '../watch/body';
 
 function Row({ label, value, share }: { label: string; value: string; share: number }) {
   return (
@@ -83,6 +85,59 @@ function SundayCheck({ app }: { app: AppModel }) {
   );
 }
 
+// ---- Sleep, heart and cardio from the watch ----------------------------------------------
+
+function Body({ app }: { app: AppModel }) {
+  const { today, extras } = app;
+  const { data } = app.watch;
+  const { body } = usePlan(app);
+  const weeks = restWeeks(data, today);
+  const known = weeks.filter((v): v is number => v !== undefined);
+  const nights = Object.values(data.days).some((d) => d.sleep !== undefined);
+  const cardio = cardioMinutes(data, extras, today);
+  if (!data.brand || (!nights && !known.length && !data.activities.length)) return null;
+  const [first, now] = [known[0], known[known.length - 1]];
+  return (
+    <Card>
+      <View style={s.between}>
+        <Text style={s.title}>Your body</Text>
+        <WatchChip />
+      </View>
+      {nights ? (
+        <>
+          <Reading label="Sleep, last 7 nights" value={body.sleep === undefined ? '' : hoursText(body.sleep)} />
+          <Nights data={data} today={today} usual={body.usualSleep} />
+        </>
+      ) : null}
+      {known.length ? (
+        <>
+          <Reading
+            label={known.length > 1 ? 'Resting heart rate, 8 weeks' : 'Resting heart rate'}
+            value={known.length > 1 && first !== now ? `${first} to ${now}` : `${now}`}
+          />
+          {known.length > 1 ? <Beats weeks={weeks} /> : null}
+          <Text style={[s.small, { marginTop: 8 }]}>
+            Lower is better here. Your heart needs fewer beats for the same work.
+          </Text>
+        </>
+      ) : null}
+      {data.on.includes('work') ? (
+        <>
+          <Reading label="Cardio minutes this week" value={`${cardio} of ${CARDIO_GOAL}`} />
+          <Bar value={cardio} max={CARDIO_GOAL} color={colors.fire} height={8} />
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+const Reading = ({ label, value }: { label: string; value: string }) => (
+  <View style={[s.between, { marginTop: 16, marginBottom: 8 }]}>
+    <Text style={s.dim}>{label}</Text>
+    <Text style={s.value}>{value}</Text>
+  </View>
+);
+
 // ---- Muscles ---------------------------------------------------------------------------
 
 // Where each muscle sits on the drawing in fx/engine.js: the front on the left, the back on the right.
@@ -111,9 +166,10 @@ const tone = (p: number) => (p >= 80 ? colors.glow : p >= 50 ? colors.gold : col
 
 function Muscles({ app }: { app: AppModel }) {
   const { covered } = useFlow();
-  const { logs, extras, today } = app;
+  const { logs, today } = app;
+  const { trained } = usePlan(app);
   const playerId = app.profile!.id;
-  const rested = useMemo(() => recovery(logs, extras, playerId, today), [logs, extras, playerId, today]);
+  const rested = useMemo(() => recovery(logs, trained, playerId, today), [logs, trained, playerId, today]);
   const [picked, setPicked] = useState<Muscle | null>(null);
   const muscle = picked ?? [...MUSCLES].sort((a, b) => rested[a] - rested[b])[0];
   const p = rested[muscle];
@@ -199,14 +255,14 @@ const MORE: { icon: IconName; title: string; detail: string; page: SheetPage }[]
 
 export function Progress({ app }: { app: AppModel }) {
   const { me, myDays, open } = useFlow();
-  const { today, extras } = app;
-  const { week, goal, measures } = usePlan(app);
+  const { today } = app;
+  const { week, goal, measures, trained } = usePlan(app);
   const monday = weekStart(today);
-  const done = sessionsIn(extras, monday);
+  const done = sessionsIn(trained, monday);
   const planned = Math.max(week.length, done);
   const quests = Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter((d) => isCleared(myDays.get(d))).length;
   const soFar = weekday(today) + 1;
-  const bars = sessionWeeks(extras, today);
+  const bars = sessionWeeks(trained, today);
   const most = Math.max(4, ...bars);
   return (
     <Page
@@ -230,6 +286,7 @@ export function Progress({ app }: { app: AppModel }) {
         </Text>
       </SystemWindow>
 
+      <Body app={app} />
       <SundayCheck app={app} />
 
       <Card>
@@ -266,11 +323,7 @@ export function Progress({ app }: { app: AppModel }) {
             first={!i}
             title={x.title}
             detail={x.detail}
-            left={
-              <View style={s.iconBox}>
-                <Icon name={x.icon} color={colors.glow} />
-              </View>
-            }
+            left={<IconBox name={x.icon} />}
             onPress={() => open(x.page)}
           />
         ))}
@@ -305,12 +358,4 @@ const s = StyleSheet.create({
   side: { flex: 1, textAlign: 'center', color: colors.textDim, fontSize: 14 },
   muscle: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 34 },
   rested: { width: 92, textAlign: 'right', fontSize: 14 },
-  iconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

@@ -155,6 +155,13 @@ export function Section({ title, action, onAction }: { title: string; action?: s
   );
 }
 
+/** The icon at the start of a row. */
+export const IconBox = ({ name, color = colors.glow }: { name: IconName; color?: string }) => (
+  <View style={s.iconBox}>
+    <Icon name={name} color={color} />
+  </View>
+);
+
 /** A card that opens something. */
 export function LinkCard({
   icon,
@@ -174,9 +181,7 @@ export function LinkCard({
   return (
     <Card onPress={onPress}>
       <View style={s.linkRow}>
-        <View style={s.iconBox}>
-          <Icon name={icon} color={tint} />
-        </View>
+        <IconBox name={icon} color={tint} />
         <View style={{ flex: 1 }}>
           <Text style={s.name}>{title}</Text>
           <Text style={s.dim}>{detail}</Text>
@@ -196,6 +201,7 @@ export function ListRow({
   onPress,
   left,
   right,
+  mark,
   children,
 }: {
   title: string;
@@ -204,6 +210,7 @@ export function ListRow({
   onPress?: () => void;
   left?: ReactNode;
   right?: ReactNode; // in place of the arrow
+  mark?: ReactNode; // a small label after the title
   children?: ReactNode;
 }) {
   return (
@@ -216,7 +223,10 @@ export function ListRow({
       <View style={s.linkRow}>
         {left}
         <View style={{ flex: 1 }}>
-          <Text style={s.name}>{title}</Text>
+          <View style={s.titleRow}>
+            <Text style={s.name}>{title}</Text>
+            {mark}
+          </View>
           {detail ? <Text style={s.dim}>{detail}</Text> : null}
         </View>
         {right ?? (onPress ? <Icon name="go" size={18} color={colors.textDim} /> : null)}
@@ -235,7 +245,7 @@ export function Cta({
   quiet,
   disabled,
   big,
-  color = colors.glow,
+  color,
   style,
 }: {
   label: string;
@@ -244,10 +254,10 @@ export function Cta({
   quiet?: boolean; // the second choice
   disabled?: boolean;
   big?: boolean;
-  color?: string;
+  color?: string; // of the button, or of the words on a quiet one
   style?: StyleProp<ViewStyle>;
 }) {
-  const ink = quiet ? colors.text : colors.ink;
+  const ink = quiet ? (color ?? colors.text) : colors.ink;
   return (
     <Pressable
       disabled={disabled}
@@ -260,7 +270,7 @@ export function Cta({
       style={({ pressed }) => [
         s.cta,
         big && { minHeight: 62 },
-        { backgroundColor: quiet ? colors.raised : color },
+        { backgroundColor: quiet ? colors.raised : (color ?? colors.glow) },
         disabled && { opacity: 0.4 },
         pressed && s.pressed,
         style,
@@ -557,6 +567,7 @@ const s = StyleSheet.create({
   sectionTitle: { color: colors.text, fontFamily: display, fontSize: 18, flexShrink: 1 },
   sectionButton: { minHeight: 32, justifyContent: 'center' },
   sectionAction: { color: colors.glow, fontSize: 15, fontWeight: '600' },
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconBox: {
     width: 40,

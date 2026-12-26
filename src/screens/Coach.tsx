@@ -27,9 +27,10 @@ export function Coach({ app, start = 'Today' }: { app: AppModel; start?: CoachPa
   const { back } = useFlow();
   const [page, setPage] = useState(start);
   const { today, profile, logs, extras, rest, coach, fit } = app;
+  const watch = app.watch.data;
   const facts = useMemo<Facts>(
-    () => ({ today, profile: profile!, logs, extras, rest, coach, fit }),
-    [today, profile, logs, extras, rest, coach, fit],
+    () => ({ today, profile: profile!, logs, extras, rest, coach, fit, watch }),
+    [today, profile, logs, extras, rest, coach, fit, watch],
   );
   const [talking, setTalking] = useState(false);
   const [chat, setChat] = useState<Message[]>([]);

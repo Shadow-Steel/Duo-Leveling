@@ -12,6 +12,7 @@ import { pushSubscription } from './push';
 import * as relay from './relay';
 import * as store from './storage';
 import { AbExercise, ExtraEntry, GroupState, LogEntry, Notes, PlayerState, Profile, SessionInfo, Stat, Swap, Unit } from './types';
+import { useWatch } from './watch/useWatch';
 
 export type JoinMode = 'create' | 'join' | 'solo';
 
@@ -221,10 +222,37 @@ export function useApp() {
     return syncPromise.current;
   }, [syncOnce]);
 
+  /** Changes what the coach knows. An injury that needs rest also puts the streak on hold. */
+  const setCoach = useCallback(
+    (patch: Partial<CoachData>) => {
+      const next = { ...coachRef.current, ...patch };
+      const rests = updateRest(next.rests, needsRest(next.injury), dayKey());
+      const changed = rests !== next.rests;
+      coachRef.current = { ...next, rests };
+      setCoachState(coachRef.current);
+      store.saveCoach(coachRef.current);
+      if (changed) {
+        if (profileRef.current) remind(profileRef.current, coachRef.current);
+        sync();
+      }
+    },
+    [sync],
+  );
+  /** Changes goals, equipment, the plan or habits. Only cheers ever leave this phone. */
+  const setFit = useCallback((change: Partial<FitData> | ((f: FitData) => Partial<FitData>)) => {
+    const patch = typeof change === 'function' ? change(fitRef.current) : change;
+    fitRef.current = { ...fitRef.current, ...patch };
+    setFitState(fitRef.current);
+    store.saveFit(fitRef.current);
+  }, []);
+
+  const watch = useWatch({ today, extras, coach, fit, setCoach, setFit });
+  const { load: loadWatch, disconnect: forgetWatch } = watch;
+
   // Load saved data once.
   useEffect(() => {
     (async () => {
-      const [p, l, x, n, g, m, c] = await Promise.all([
+      const [p, l, x, n, g, m, c, w] = await Promise.all([
         store.loadProfile(),
         store.loadLogs(),
         store.loadExtras(),
@@ -232,8 +260,10 @@ export function useApp() {
         store.loadGroup(),
         store.loadMeta(),
         store.loadCoach(),
+        store.loadWatch(),
       ]);
       const f = await store.loadFit(c);
+      loadWatch(w);
       fitRef.current = f;
       setFitState(f);
       metaRef.current = m;
@@ -255,7 +285,7 @@ export function useApp() {
         sync();
       }
     })();
-  }, [sync]);
+  }, [sync, loadWatch]);
 
   // Sync when the app comes to the foreground, and every 2 minutes while open.
   useEffect(() => {
@@ -445,30 +475,6 @@ export function useApp() {
     [sync],
   );
 
-  /** Changes what the coach knows. An injury that needs rest also puts the streak on hold. */
-  const setCoach = useCallback(
-    (patch: Partial<CoachData>) => {
-      const next = { ...coachRef.current, ...patch };
-      const rests = updateRest(next.rests, needsRest(next.injury), dayKey());
-      const changed = rests !== next.rests;
-      coachRef.current = { ...next, rests };
-      setCoachState(coachRef.current);
-      store.saveCoach(coachRef.current);
-      if (changed) {
-        if (profileRef.current) remind(profileRef.current, coachRef.current);
-        sync();
-      }
-    },
-    [sync],
-  );
-  /** Changes goals, equipment, the plan or habits. Only cheers ever leave this phone. */
-  const setFit = useCallback((change: Partial<FitData> | ((f: FitData) => Partial<FitData>)) => {
-    const patch = typeof change === 'function' ? change(fitRef.current) : change;
-    fitRef.current = { ...fitRef.current, ...patch };
-    setFitState(fitRef.current);
-    store.saveFit(fitRef.current);
-  }, []);
-
   const cheer = useCallback(
     (id: string) => {
       const { cheers } = fitRef.current;
@@ -480,7 +486,7 @@ export function useApp() {
 
   /** Saves a guided session, or the part of it that was done. */
   const finishSession = useCallback(
-    (s: Session, share: number, hard: boolean): SessionResult | null => {
+    (s: Session, share: number, hard: boolean, from: string): SessionResult | null => {
       const p = profileRef.current;
       if (!p || share <= 0) return null;
       const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
@@ -492,7 +498,7 @@ export function useApp() {
         unit: 'min',
         amount: Math.max(1, Math.round(s.minutes * share)),
         at: new Date().toISOString(),
-        session: { kind: s.kind, hits, hard, share: Math.min(1, Math.round(share * 100) / 100) },
+        session: { kind: s.kind, hits, hard, share: Math.min(1, Math.round(share * 100) / 100), from },
       };
       commitExtras([...extrasRef.current, entry]);
       const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
@@ -523,6 +529,7 @@ export function useApp() {
     clearTimeout(noteSync.current);
     const p = profileRef.current;
     if (p?.groupCode) relay.leaveParty(p.groupCode, p.id).catch(() => {});
+    forgetWatch();
     await store.resetAll();
     profileRef.current = null;
     logsRef.current = [];
@@ -539,7 +546,7 @@ export function useApp() {
     setExtras([]);
     setNotes({});
     setGroup(store.emptyGroup);
-  }, []);
+  }, [forgetWatch]);
 
   return {
     today,
@@ -554,6 +561,7 @@ export function useApp() {
     setCoach,
     fit,
     setFit,
+    watch,
     cheer,
     finishSession,
     rateSession,

@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { ExerciseId } from '../fit/exercises';
+import type { Brand } from '../watch/data';
 import type { Game } from '../useGame';
 
 export type Tab = 'today' | 'plan' | 'guides' | 'party' | 'progress';
@@ -16,7 +17,8 @@ export type SheetPage =
   | { kind: 'session'; day: number }
   | { kind: 'kit'; id: string }
   | { kind: 'coach'; page?: CoachPage }
-  | { kind: 'safety' | 'check' | 'habit' | 'settings' | 'stats' | 'calendar' | 'journal' };
+  | { kind: 'brand'; brand: Brand }
+  | { kind: 'watch' | 'shortcut' | 'safety' | 'check' | 'habit' | 'settings' | 'stats' | 'calendar' | 'journal' };
 
 /** What a tab should show on arrival. */
 export interface Arrival {
