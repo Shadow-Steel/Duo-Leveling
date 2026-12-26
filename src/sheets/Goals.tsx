@@ -50,7 +50,7 @@ export function GoalSheet({ app, id }: { app: AppModel; id: string }) {
   const number = toNumber(value);
 
   const lead = () => {
-    setFit({ main: id, swaps: {} });
+    setFit({ main: id });
     go('plan', { note: `Your week now follows "${g.text}".` });
   };
   const remove = () =>
@@ -309,7 +309,7 @@ export function WizardSheet({ app, id }: { app: AppModel; id?: string }) {
                   value={x}
                   onChangeText={(t) => set({ steps: d.steps.map((y, j) => (i === j ? t : y)) })}
                   accessibilityLabel={`Step ${i + 1}`}
-                  maxLength={50}
+                  maxLength={70}
                   placeholder={STEP_HINTS[i] ?? 'Another step'}
                   style={{ marginTop: 8 }}
                 />

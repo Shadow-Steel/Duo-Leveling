@@ -39,6 +39,7 @@ export interface Context {
 /** One exercise as it is shown and trained: from the guides, or the player's own. */
 export interface Move {
   slot: string; // what the plan chose, before any swap
+  key: string; // what it is now, or nothing for one the player typed in
   id?: ExerciseId; // has a guide
   name: string;
   area: LiftArea;
@@ -82,22 +83,22 @@ const areaMuscles: Record<LiftArea, Muscle[]> = {
 export function moveOf(f: FitData, slot: string, id = slot): Move {
   if (isExercise(id)) {
     const { name, area, muscles, hits, reps, hold, sides } = EXERCISES[id];
-    return { slot, id, name, area, detail: muscles, hits, reps, hold, sides };
+    return { slot, key: id, id, name, area, detail: muscles, hits, reps, hold, sides };
   }
   const own = f.own.find((o) => o.id === id);
   const area = own?.area ?? 'core';
-  return { slot, name: own?.name ?? 'Your exercise', area, detail: own?.kit ?? '', hits: areaMuscles[area], reps: 10 };
+  return { slot, key: id, name: own?.name ?? 'Your exercise', area, detail: own?.kit ?? '', hits: areaMuscles[area], reps: 10 };
 }
 
 const areaOf = (f: FitData, id: string): LiftArea => (isExercise(id) ? EXERCISES[id].area : moveOf(f, id).area);
 
-/** The same, after the player's swaps. */
+/** The same, after the player's swaps. `ok` hears what it was swapped for: nothing means one the player typed in. */
 export function swapped(f: FitData, slot: string, ok: (id: string) => boolean = () => true): Move {
   const s = f.swaps[slot];
-  if (!s) return moveOf(f, slot);
-  if ('to' in s) return ok(s.to) ? moveOf(f, slot, s.to) : moveOf(f, slot);
+  if (!s || !ok('to' in s ? s.to : '')) return moveOf(f, slot);
+  if ('to' in s) return moveOf(f, slot, s.to);
   const area = areaOf(f, slot);
-  return { slot, name: s.name, area, detail: AREA_NAMES[area], hits: areaMuscles[area], reps: 10, link: s.link };
+  return { slot, key: '', name: s.name, area, detail: AREA_NAMES[area], hits: areaMuscles[area], reps: 10, link: s.link };
 }
 
 /** Everything for this area that can be done at this place, and with this injury. */
@@ -154,7 +155,16 @@ function lift(f: FitData, turn: number, strong: LiftArea[], day: number, injury:
     list.push(favourite || from[(strong.length && !list.length ? 0 : turn) % from.length]);
   }
   if (list.length < 2) return null; // not enough is left for a session
-  const used = list.map((id) => swapped(f, id, (to) => choices(f, areaOf(f, id), place, injury).includes(to)));
+  // A swap counts where it can be done, and never puts an exercise into the session twice.
+  const taken = [...list];
+  const used = list.map((id) =>
+    swapped(f, id, (to) => {
+      // Nobody knows how an exercise the player typed in loads a sore spot.
+      const ok = to ? !taken.includes(to) && choices(f, areaOf(f, id), place, injury).includes(to) : !injury;
+      if (ok) taken.push(to);
+      return ok;
+    }),
+  );
   const areas = [...new Set(used.map((m) => m.area))];
   return {
     day,

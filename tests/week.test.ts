@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { Injury } from '../src/coach/injury';
 import { EXERCISE_IDS, EXERCISES, isExercise, type Kit } from '../src/fit/exercises';
 import type { FitData } from '../src/fit/data';
+import { savePlace } from '../src/fit/edit';
 import { choices, doseOf, doseText, easyWeek, levelOn, moveOf, nextDay, placeOf, runStage, runText, setsFor, todaysSession, weekday, weekPlan, weightsOf } from '../src/fit/week';
 import { fitWith, goal, session, WED } from './helpers';
 
@@ -65,6 +66,21 @@ test('swaps and own exercises', () => {
   assert.ok(!weekPlan(own, { ...ctx, injury: hurt('Wrist', 'mild') }).some((s) => s.moves.some((m) => m.slot === 'o1')));
   // A swap to something that needs equipment falls back at a place without it.
   assert.equal(weekPlan({ ...f, swaps: { [first.slot]: { to: 'bench' } } }, ctx)[0].moves[0].id, first.id);
+  // With an injury, nobody knows how the player's own exercise loads the sore spot.
+  const typed: FitData = { ...f, swaps: { [first.slot]: { name: 'Fence climb' } } };
+  assert.ok(!weekPlan(typed, { ...ctx, injury: hurt('Wrist', 'mild') }).some((s) => s.moves.some((m) => !m.key)));
+});
+
+test('swaps outlive other changes and never double an exercise', () => {
+  const f = kit(fitWith([goal('Get stronger')]), ['dumbbell', 'bar']);
+  const [a, b] = weekPlan(f, ctx)[0].moves;
+  const swaps = { [a.slot]: { name: 'Fence climb' } };
+  const home = { ...f.places[0], weights: { dumbbell: '5' } };
+  assert.deepEqual({ ...f, swaps, ...savePlace({ ...f, swaps }, home) }.swaps, swaps);
+  for (const session of weekPlan({ ...f, swaps: { [a.slot]: { to: b.slot } } }, ctx)) {
+    const keys = session.moves.map((m) => m.key);
+    assert.equal(new Set(keys).size, keys.length);
+  }
 });
 
 test('an injury changes the plan', () => {

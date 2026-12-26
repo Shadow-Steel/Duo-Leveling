@@ -48,7 +48,7 @@ export function KitSheet({ app, id }: { app: AppModel; id: string }) {
           if (t.trim()) change({ name: t.trim() });
         }}
         onBlur={() => setName(place.name)}
-        maxLength={16}
+        maxLength={20}
         style={{ marginTop: 0 }}
       />
 

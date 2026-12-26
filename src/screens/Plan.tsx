@@ -208,7 +208,7 @@ export function Plan({ app, note }: { app: AppModel; note?: string }) {
                 style={{ marginTop: 12 }}
                 options={fit.places.map((p) => [p.id, p.name] as const)}
                 value={placeOf(fit, day).id}
-                onChange={(id) => setFit((f) => ({ at: { ...f.at, [day]: id }, swaps: {} }))}
+                onChange={(id) => setFit((f) => ({ at: { ...f.at, [day]: id } }))}
               />
             ) : null}
             {shown ? (

@@ -18,7 +18,7 @@ import { FEELS } from '../screens/Progress';
 import { loadTraining } from '../storage';
 import { colors, display, displayBold } from '../theme';
 import type { AppModel, SessionResult } from '../useApp';
-import { slow } from './Guide';
+import { openLink, slow } from './Guide';
 
 const WARM_UP = 300;
 const WARM_MOVES = [
@@ -459,13 +459,13 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
       )}
       <View style={[s.row, { alignItems: 'center', marginTop: 14 }]}>
         <Text style={s.move}>{move.name}</Text>
-        {move.id ? (
+        {move.id || move.link ? (
           <Pressable
-            onPress={() => flow.open({ kind: 'guide', id: move.id! })}
+            onPress={() => (move.id ? flow.open({ kind: 'guide', id: move.id }) : openLink(move.link!))}
             accessibilityRole="button"
             style={s.stop}
           >
-            <Text style={s.stopText}>How to</Text>
+            <Text style={s.stopText}>{move.id ? 'How to' : 'Video'}</Text>
           </Pressable>
         ) : null}
       </View>

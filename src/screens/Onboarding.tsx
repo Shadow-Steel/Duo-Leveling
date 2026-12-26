@@ -150,7 +150,7 @@ export function Onboarding({ app }: { app: AppModel }) {
         {busy ? (
           <ActivityIndicator color={colors.glow} style={{ marginVertical: 16 }} />
         ) : (
-          <GlowButton label="Accept the quest" onPress={submit} disabled={!canGo} />
+          <GlowButton label="Accept the quest" solid onPress={submit} disabled={!canGo} style={{ marginTop: 8 }} />
         )}
         <Text style={[styles.note, { textAlign: 'center', marginTop: 12 }]}>
           No account needed. Progress is saved on this phone and shared with your party.
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   chip: { borderWidth: 1, borderRadius: 18, paddingVertical: 7, paddingHorizontal: 10 },
   chipText: { fontSize: 13, fontWeight: '600' },
-  colon: { color: colors.glow, fontSize: 24, marginHorizontal: 8 },
+  colon: { color: colors.glow, fontSize: 24 },
   note: { color: colors.textDim, fontSize: 13, lineHeight: 19, marginTop: 10 },
   error: { color: colors.danger, marginBottom: 12, textAlign: 'center' },
 });

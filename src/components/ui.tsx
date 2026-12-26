@@ -328,8 +328,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontFamily: display,
     fontSize: 22,
-    minWidth: 48,
-    marginHorizontal: 4,
+    minWidth: 40,
     textAlign: 'center',
   },
 });

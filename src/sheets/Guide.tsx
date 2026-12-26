@@ -10,7 +10,7 @@ import { GuideView } from '../guide/GuideView';
 import { colors, display } from '../theme';
 import type { AppModel } from '../useApp';
 
-const openLink = (url: string) => Linking.openURL(url).catch(() => {});
+export const openLink = (url: string) => Linking.openURL(url).catch(() => {});
 
 /** How to do one exercise, and what goes wrong most. */
 export function GuideSheet({ id }: { id: ExerciseId }) {
@@ -104,12 +104,11 @@ export function SwapSheet({ app, slot, day }: { app: AppModel; slot: string; day
   const [name, setName] = useState('');
   const [link, setLink] = useState('');
   const [wrongLink, setWrongLink] = useState(false);
-  const now = swapped(fit, slot);
-  const session = weekPlan(fit, { today, injury: coach.injury, extras }).find((x) => x.day === day);
-  const used = (session?.moves ?? []).map((m) => m.id ?? m.slot);
+  const moves = weekPlan(fit, { today, injury: coach.injury, extras }).find((x) => x.day === day)?.moves ?? [];
+  const now = moves.find((m) => m.slot === slot) ?? swapped(fit, slot);
   const area = moveOf(fit, slot).area;
   const list = choices(fit, area, placeOf(fit, day), coach.injury).filter(
-    (id) => id !== (now.id ?? now.slot) && !used.includes(id as ExerciseId),
+    (id) => id !== now.key && !moves.some((m) => m.key === id),
   );
 
   const choose = (to: string) => {

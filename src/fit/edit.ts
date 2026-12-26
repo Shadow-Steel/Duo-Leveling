@@ -1,8 +1,8 @@
 import { addDays } from '../logic';
 import { FitData, Goal, HabitDay, HOME, OwnExercise, Place } from './data';
 
-// Changes to the plan. Each returns only what changed. A new main goal, place or equipment also builds a new week,
-// so exercises that were swapped in the old one go back.
+// Changes to the plan. Each returns only what changed. Swapped exercises stay swapped whatever else changes: the week
+// only uses a swap where it fits.
 
 type Patch = Partial<FitData>;
 
@@ -12,12 +12,12 @@ export function saveGoal(f: FitData, goal: Goal, main: boolean): Patch {
   const other = goals.find((g) => g.id !== goal.id)?.id;
   // Taking the lead away from the main goal hands it to the next one.
   const lead = main || !other ? goal.id : f.main === goal.id ? other : f.main;
-  return { goals, main: lead, swaps: {} };
+  return { goals, main: lead };
 }
 
 export function removeGoal(f: FitData, id: string): Patch {
   const goals = f.goals.filter((g) => g.id !== id);
-  return { goals, ...(f.main === id ? { main: goals[0]?.id ?? null, swaps: {} } : {}) };
+  return { goals, ...(f.main === id ? { main: goals[0]?.id ?? null } : {}) };
 }
 
 const changeGoal = <K extends Goal['kind']>(
@@ -51,7 +51,6 @@ export const savePlace = (f: FitData, place: Place): Patch => ({
   places: f.places.some((p) => p.id === place.id)
     ? f.places.map((p) => (p.id === place.id ? place : p))
     : [...f.places, place],
-  swaps: {},
 });
 
 /** The first place is where training happens unless a day says otherwise, so one always stays. */
@@ -61,12 +60,11 @@ export function removePlace(f: FitData, id: string): Patch {
     places: f.places.filter((p) => p.id !== id),
     own: f.own.filter((o) => o.place !== id),
     at: Object.fromEntries(Object.entries(f.at).filter(([, p]) => p !== id)),
-    swaps: {},
   };
 }
 
-export const addOwn = (f: FitData, own: OwnExercise): Patch => ({ own: [...f.own, own], swaps: {} });
-export const removeOwn = (f: FitData, id: string): Patch => ({ own: f.own.filter((o) => o.id !== id), swaps: {} });
+export const addOwn = (f: FitData, own: OwnExercise): Patch => ({ own: [...f.own, own] });
+export const removeOwn = (f: FitData, id: string): Patch => ({ own: f.own.filter((o) => o.id !== id) });
 
 const KEEP_HABITS = 400; // days
 
