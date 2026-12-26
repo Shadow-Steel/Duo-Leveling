@@ -14,14 +14,18 @@
     <style id="expo-reset">
       /* Fill the whole screen. The status bar is opaque ("black"): with the translucent style,
          iOS 26 Home Screen apps start one status bar short and leave a strip at the bottom
-         (WebKit bug 301108). The root is pinned to all four edges and pads itself for the
-         rounded corners and home indicator. */
+         (WebKit bug 301108); the min-height below covers icons added with that style. Never give
+         the page 100vh: with an opaque status bar that is taller than the visible area (WebKit bug
+         316008), so the whole app can slide up or down. The root is pinned to all four edges and
+         pads itself for the rounded corners and home indicator. */
       html, body { margin: 0; padding: 0; height: 100%; background: #05070D; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
       @media (display-mode: standalone) {
-        html, body { height: 100vh; }
         html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
       }
       body { overflow: hidden; }
+      /* iPhones ignore maximum-scale for pinches and double taps. A zoomed app has its edges cut off and
+         looks broken, so allow scrolling only. */
+      html, body, #root, #root * { touch-action: pan-x pan-y; }
       #root {
         position: fixed; top: 0; right: 0; bottom: 0; left: 0;
         display: flex; flex-direction: column; background: #0A1020; /* matches the tab bar, which sits on the bottom padding */
@@ -35,6 +39,27 @@
     <noscript>You need to enable JavaScript to run this app.</noscript>
     <div id="root"></div>
     <script>
+      // Only the lists inside the app scroll, never the page. iPhones can still leave the page moved
+      // after the keyboard closes or the app is reopened, which cuts off the top or bottom: move it back.
+      (function () {
+        function typing() {
+          var el = document.activeElement;
+          return !!el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+        }
+        function settle() {
+          var view = window.visualViewport;
+          if (!typing() && (window.scrollX || window.scrollY || (view && view.offsetTop))) window.scrollTo(0, 0);
+        }
+        function soon() {
+          settle();
+          setTimeout(settle, 100);
+          setTimeout(settle, 500); // once the keyboard has finished sliding away
+        }
+        ['scroll', 'resize', 'pageshow', 'focusout'].forEach(function (e) { window.addEventListener(e, soon); });
+        document.addEventListener('visibilitychange', soon);
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', soon);
+      })();
+
       // Save the app on the phone so it opens offline (not while developing on localhost).
       if ('serviceWorker' in navigator && location.hostname !== 'localhost')
         window.addEventListener('load', function () {
