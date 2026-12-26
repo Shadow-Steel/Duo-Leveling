@@ -1,6 +1,6 @@
 import { ABS_GOAL, PUSHUP_GOAL } from '../config';
 import { isCleared, totalsByDay } from '../logic';
-import { ExtraEntry, LogEntry, Stat, STATS, Unit } from '../types';
+import { ExtraEntry, LogEntry, SessionInfo, Stat, STATS, Unit } from '../types';
 import { EXERCISES } from './injury';
 
 // Player stats. Training adds points and they never go down. Points are counted in daily quests:
@@ -40,6 +40,14 @@ function weightsOf(e: Pick<ExtraEntry, 'name' | 'unit' | 'trains'>): Weights {
   return kindOf(e.name) ?? { [BY_UNIT[e.unit]]: 1 };
 }
 
+/** A guided session is worth about a day and a half of quests, however short the plan made it. */
+const sessionWeights = ({ kind, hits }: SessionInfo): Weights =>
+  kind === 'run'
+    ? { Stamina: 1.4, Speed: 0.7 }
+    : kind === 'move'
+      ? { Agility: 1.2, Core: 0.3 }
+      : { Strength: 1.4, Core: hits.includes('Core') ? 0.7 : 0.2, Stamina: 0.2 };
+
 /** Training points in the order of STATS. */
 export function statPoints(logs: LogEntry[], extras: ExtraEntry[], playerId: string): number[] {
   const days = new Map<string, number[]>();
@@ -53,7 +61,9 @@ export function statPoints(logs: LogEntry[], extras: ExtraEntry[], playerId: str
     add(l.day, (l.swap && EXERCISES[l.swap[0]]?.trains) || PUSHUPS, l.pushups / PUSHUP_GOAL);
     add(l.day, (l.swap && EXERCISES[l.swap[1]]?.trains) || ABS, l.abs / ABS_GOAL);
   }
-  for (const e of extras) add(e.day, weightsOf(e), e.amount / SESSION[e.unit]);
+  for (const e of extras)
+    if (e.session) add(e.day, sessionWeights(e.session), 1.5 * e.session.share);
+    else add(e.day, weightsOf(e), e.amount / SESSION[e.unit]);
   for (const [d, t] of totalsByDay(logs, playerId)) if (isCleared(t)) add(d, { Discipline: 1 }, 1);
   const out = STATS.map(() => 0);
   for (const sum of days.values()) sum.forEach((n, i) => (out[i] += Math.min(DAY_CAP, n)));

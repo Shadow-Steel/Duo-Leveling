@@ -120,6 +120,10 @@ const LIMIT = { mild: 1, moderate: 0 };
 
 export const needsRest = (i: Injury | null): boolean => !!i && (i.warning || i.pain === 'strong');
 
+/** Whether something that strains these areas is still all right with this injury. */
+export const spares = (i: Injury | null, strain: Partial<Record<Area, number>>): boolean =>
+  !i || (!needsRest(i) && (strain[i.area] ?? 0) <= LIMIT[i.pain as keyof typeof LIMIT]);
+
 /** The safest closest replacements, or null when the player shouldn't train at all. */
 export function swapFor(i: Injury | null, abExercise: string): Swap | null {
   if (!i || i.warning || i.pain === 'strong') return null;

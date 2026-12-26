@@ -3,12 +3,15 @@ import { AppState } from 'react-native';
 import { groupCode as newGroupCode, normalizeCode, uuid } from './ids';
 import { CoachData, emptyCoach } from './coach/data';
 import { MAX_REST_DAYS, needsRest, restDays, swapFor, updateRest } from './coach/injury';
+import { emptyFit, FitData } from './fit/data';
+import { MAX_CHEERS, newCheers } from './fit/raid';
+import { Session } from './fit/week';
 import { addDays, buildState, dayKey, DayTotal, isCleared, statsFor, statsFromState, totalsByDay } from './logic';
 import { cancelDailyReminder, scheduleDailyReminder } from './notifications';
 import { pushSubscription } from './push';
 import * as relay from './relay';
 import * as store from './storage';
-import { AbExercise, ExtraEntry, GroupState, LogEntry, Notes, PlayerState, Profile, Stat, Swap, Unit } from './types';
+import { AbExercise, ExtraEntry, GroupState, LogEntry, Notes, PlayerState, Profile, SessionInfo, Stat, Swap, Unit } from './types';
 
 export type JoinMode = 'create' | 'join' | 'solo';
 
@@ -20,6 +23,11 @@ export interface LogResult {
   late: boolean; // the reps were for yesterday
   day: DayTotal; // that day's reps so far
   swap?: Swap; // it was a recovery quest
+}
+
+export interface SessionResult extends LogResult {
+  id: string;
+  xp: number;
 }
 
 const listOf = (names: string[]) =>
@@ -51,6 +59,7 @@ export function useApp() {
   const [notes, setNotes] = useState<Notes>({});
   const [group, setGroup] = useState<GroupState>(store.emptyGroup);
   const [coach, setCoachState] = useState<CoachData>(emptyCoach);
+  const [fit, setFitState] = useState<FitData>(emptyFit);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [news, setNews] = useState<string | null>(null);
@@ -60,6 +69,7 @@ export function useApp() {
   const extrasRef = useRef<ExtraEntry[]>([]);
   const notesRef = useRef<Notes>({});
   const coachRef = useRef<CoachData>(emptyCoach);
+  const fitRef = useRef<FitData>(emptyFit);
   const noteSync = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const profileRef = useRef<Profile | null>(null);
   const groupRef = useRef<GroupState>(store.emptyGroup);
@@ -115,7 +125,7 @@ export function useApp() {
         if (pushKey !== (meta.pushKey ?? null)) body.push = push;
         let hash: string | undefined;
         if (p.groupCode) {
-          const mine = buildState(p, logsRef.current, today, extrasRef.current, notesRef.current, restRef());
+          const mine = buildState(p, logsRef.current, today, extrasRef.current, notesRef.current, restRef(), fitRef.current.cheers);
           hash = JSON.stringify({ ...mine, at: '' });
           if (hash !== meta.lastPublishedHash) body.state = mine;
         }
@@ -134,15 +144,18 @@ export function useApp() {
         const merged = new Map<string, PlayerState>(groupRef.current.players.map((s) => [s.id, s]));
         for (const id of reply.gone) merged.delete(id);
         const news: string[] = [];
+        const cheers: string[] = [];
         for (const s of reply.members) {
           if (s.id === p.id || !s.name || !s.days || !s.tot) continue;
           const prev = merged.get(s.id);
           if (prev && prev.at >= s.at) continue;
           if (prev && !isCleared(statsFromState(prev, today).today) && isCleared(statsFromState(s, today).today))
             news.push(s.name);
+          if (newCheers(p.id, prev, s)) cheers.push(s.name);
           merged.set(s.id, s);
         }
         if (news.length) setNews(`${listOf(news)} cleared today's Daily Quest.`);
+        else if (cheers.length) setNews(`${listOf(cheers)} cheered for you.`);
         commitGroup({
           players: [...merged.values()],
           lastSync: new Date().toISOString(),
@@ -220,6 +233,9 @@ export function useApp() {
         store.loadMeta(),
         store.loadCoach(),
       ]);
+      const f = await store.loadFit(c);
+      fitRef.current = f;
+      setFitState(f);
       metaRef.current = m;
       profileRef.current = p;
       logsRef.current = l;
@@ -445,6 +461,62 @@ export function useApp() {
     },
     [sync],
   );
+  /** Changes goals, equipment, the plan or habits. Only cheers ever leave this phone. */
+  const setFit = useCallback((change: Partial<FitData> | ((f: FitData) => Partial<FitData>)) => {
+    const patch = typeof change === 'function' ? change(fitRef.current) : change;
+    fitRef.current = { ...fitRef.current, ...patch };
+    setFitState(fitRef.current);
+    store.saveFit(fitRef.current);
+  }, []);
+
+  const cheer = useCallback(
+    (id: string) => {
+      const { cheers } = fitRef.current;
+      setFit({ cheers: cheers.includes(id) ? cheers.filter((c) => c !== id) : [...cheers, id].slice(-MAX_CHEERS) });
+      sync();
+    },
+    [setFit, sync],
+  );
+
+  /** Saves a guided session, or the part of it that was done. */
+  const finishSession = useCallback(
+    (s: Session, share: number, hard: boolean): SessionResult | null => {
+      const p = profileRef.current;
+      if (!p || share <= 0) return null;
+      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
+      const hits = s.kind === 'run' ? ['Legs'] : [...new Set(s.moves.flatMap((m) => m.hits))];
+      const entry: ExtraEntry = {
+        id: uuid(),
+        day: dayKey(),
+        name: s.name,
+        unit: 'min',
+        amount: Math.max(1, Math.round(s.minutes * share)),
+        at: new Date().toISOString(),
+        session: { kind: s.kind, hits, hard, share: Math.min(1, Math.round(share * 100) / 100) },
+      };
+      commitExtras([...extrasRef.current, entry]);
+      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
+      sync();
+      return {
+        id: entry.id,
+        xp: after.xp - before.xp,
+        clearedNow: false,
+        levelBefore: before.level,
+        levelAfter: after.level,
+        streak: after.streak,
+        late: false,
+        day: after.today,
+      };
+    },
+    [commitExtras, sync],
+  );
+
+  const rateSession = useCallback(
+    (id: string, felt: SessionInfo['felt']) =>
+      commitExtras(extrasRef.current.map((e) => (e.id === id && e.session ? { ...e, session: { ...e.session, felt } } : e))),
+    [commitExtras],
+  );
+
   const rest = useMemo(() => restDays(coach.rests, today), [coach.rests, today]);
 
   const resetEverything = useCallback(async () => {
@@ -458,8 +530,10 @@ export function useApp() {
     notesRef.current = {};
     groupRef.current = store.emptyGroup;
     coachRef.current = emptyCoach;
+    fitRef.current = emptyFit;
     metaRef.current = {};
     setCoachState(emptyCoach);
+    setFitState(emptyFit);
     setProfile(null);
     setLogs([]);
     setExtras([]);
@@ -478,6 +552,11 @@ export function useApp() {
     coach,
     rest,
     setCoach,
+    fit,
+    setFit,
+    cheer,
+    finishSession,
+    rateSession,
     syncing,
     syncError,
     news,

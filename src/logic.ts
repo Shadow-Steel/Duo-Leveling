@@ -1,6 +1,7 @@
 import { ABS_GOAL, PUSHUP_GOAL } from './config';
 import { clearedDaysOf, encodeSeason, seasonFor } from './season';
 import { extraXp, summarise } from './extras';
+import { damageByDay, newsOf } from './fit/raid';
 import { statPoints } from './coach/stats';
 import { ExtraEntry, LogEntry, Notes, PlayerState, SharedExtra } from './types';
 
@@ -267,6 +268,7 @@ export function buildState(
   extras: ExtraEntry[] = [],
   notes: Notes = {},
   rest = NO_REST,
+  cheers: string[] = [],
 ): PlayerState {
   const all = totalsByDay(logs, me.id);
   const windowStart = addDays(today, -(WINDOW_DAYS - 1));
@@ -289,6 +291,9 @@ export function buildState(
     stats: statPoints(logs, extras, me.id),
     rec: [...recoveryDays(logs, me.id)].filter((d) => d >= windowStart),
     rest: [...rest].filter((d) => d >= windowStart),
+    raid: damageByDay(extras, today),
+    feed: newsOf(logs, extras, me.id, today, (d) => runEndingAt(all, d, rest).n),
+    cheers,
     tot: { p: s.totalPushups, a: s.totalAbs, c: s.clearedDays, best: s.best, xp: s.xp },
   };
   return withJournal(state, extras, notes, today);

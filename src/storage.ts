@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CoachData, emptyCoach } from './coach/data';
 import { DuelHistory } from './duo';
+import { emptyFit, FitData, goalsFromCoach } from './fit/data';
+import { readGoal } from './fit/goals';
+import { dayKey } from './logic';
 import { ExtraEntry, GroupState, LogEntry, Notes, Profile } from './types';
 
 const K = {
@@ -14,6 +17,7 @@ const K = {
   seen: 'duolvl.seen.v1',
   training: 'duolvl.training.v1',
   coach: 'duolvl.coach.v1',
+  fit: 'duolvl.fit.v1',
 };
 
 async function read<T>(key: string, fallback: T): Promise<T> {
@@ -76,6 +80,15 @@ export const saveTraining = (t: TrainingPrefs) => write(K.training, t);
 
 export const loadCoach = async () => ({ ...emptyCoach, ...(await read<Partial<CoachData>>(K.coach, {})) });
 export const saveCoach = (c: CoachData) => write(K.coach, c);
+
+/** Goals used to live with the coach. The first start of this version brings them over. */
+export async function loadFit(coach: CoachData): Promise<FitData> {
+  const saved = await read<Partial<FitData> | null>(K.fit, null);
+  if (saved) return { ...emptyFit, ...saved };
+  const goals = goalsFromCoach(coach, dayKey(), readGoal);
+  return { ...emptyFit, goals, main: goals[0]?.id ?? null };
+}
+export const saveFit = (f: FitData) => write(K.fit, f);
 
 export async function resetAll() {
   await AsyncStorage.multiRemove(Object.values(K));

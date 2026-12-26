@@ -33,6 +33,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "web:build": "expo export --platform web",
+    "test": "node scripts/test.mjs",
     "keys": "npx -y web-push generate-vapid-keys",
     "postinstall": "node scripts/postinstall.mjs",
     "fx": "node scripts/postinstall.mjs"

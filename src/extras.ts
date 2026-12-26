@@ -13,9 +13,13 @@ export const NAME_MAX = 24;
 export const DESC_MAX = 120;
 export const NOTE_MAX = 280;
 
+/** A whole guided session, whatever its length: a short day is worth as much as a long one. */
+export const SESSION_XP = 60;
+
 export function extraXpOn(extras: ExtraEntry[], day: string): number {
   let xp = 0;
-  for (const e of extras) if (e.day === day) xp += e.amount * UNIT_XP[e.unit];
+  for (const e of extras)
+    if (e.day === day) xp += e.session ? SESSION_XP * e.session.share : e.amount * UNIT_XP[e.unit];
   return Math.min(EXTRA_XP_CAP, Math.floor(xp));
 }
 
@@ -42,10 +46,11 @@ export function summarise(extras: ExtraEntry[], day: string, withDesc = true): S
 export const extraText = ([name, amount, unit, desc]: SharedExtra) =>
   `${name}: ${amount} ${unit}${desc ? ` (${desc})` : ''}`;
 
-/** The player's own workouts, most recently used first, for filling in the form again. */
+/** The player's own workouts, most recently used first, for filling in the form again. Guided sessions aren't theirs. */
 export function recentWorkouts(extras: ExtraEntry[], max: number): ExtraEntry[] {
   const seen = new Map<string, ExtraEntry>();
   for (let i = extras.length - 1; i >= 0 && seen.size < max; i--) {
+    if (extras[i].session) continue;
     const key = extras[i].name.toLowerCase();
     if (!seen.has(key)) seen.set(key, extras[i]);
   }

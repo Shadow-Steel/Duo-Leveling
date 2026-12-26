@@ -50,6 +50,16 @@ export interface ExtraEntry {
   desc?: string; // variation, added weight...
   trains?: Stat[]; // set when the player chose the stats; otherwise the name decides
   at: string;
+  session?: SessionInfo; // a guided session from the weekly plan
+}
+
+/** What a guided session was, beside its name and minutes. */
+export interface SessionInfo {
+  kind: 'lift' | 'run' | 'move';
+  hits: string[]; // the muscles it worked
+  hard: boolean; // a full session, not a shortened one
+  share: number; // 0 to 1, less when it was ended early
+  felt?: 'Easy' | 'Right' | 'Hard';
 }
 
 export interface Note {
@@ -81,8 +91,14 @@ export interface PlayerState {
   stats?: number[]; // training points in the order of STATS
   rec?: string[]; // recent days cleared with a recovery quest
   rest?: string[]; // recent days the streak was paused
+  raid?: Record<string, number>; // recent days: damage from guided sessions
+  feed?: News[]; // the latest things the party may cheer for
+  cheers?: string[]; // the news of others this player cheered for (see fit/raid.ts)
   tot: { p: number; a: number; c: number; best: number; xp: number };
 }
+
+/** Something a member did: when (in seconds), what, and a detail such as the session's name or the streak's days. */
+export type News = [at: number, kind: 'quest' | 'session' | 'streak', detail?: string | number];
 
 export interface GroupState {
   players: PlayerState[]; // the other members, latest snapshot of each
