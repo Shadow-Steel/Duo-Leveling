@@ -37,19 +37,21 @@ const buzz = () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Su
  */
 function useCountdown(onZero: (late: number) => void, onSecond: (left: number) => void) {
   const [left, setLeft] = useState(0);
-  const [running, setRunning] = useState(false);
+  // Every start has its own number: one that follows straight after the last second must start a new clock.
+  const [turn, setTurn] = useState(0);
+  const turns = useRef(0);
   const end = useRef(0);
   const live = useRef({ onZero, onSecond });
   live.current = { onZero, onSecond };
   const said = useRef(-1);
 
   useEffect(() => {
-    if (!running) return;
+    if (!turn) return;
     const id = setInterval(() => {
       const ms = end.current - Date.now();
       if (ms <= 0) {
         clearInterval(id);
-        setRunning(false);
+        setTurn(0);
         setLeft(0);
         return live.current.onZero(-ms / 1000);
       }
@@ -58,19 +60,19 @@ function useCountdown(onZero: (late: number) => void, onSecond: (left: number) =
       if (said.current !== s) live.current.onSecond((said.current = s));
     }, 200);
     return () => clearInterval(id);
-  }, [running]);
+  }, [turn]);
 
   const start = useCallback((seconds: number) => {
     end.current = Date.now() + seconds * 1000;
     said.current = -1;
     setLeft(Math.ceil(seconds));
-    setRunning(true);
+    setTurn(++turns.current);
   }, []);
   const pause = useCallback(() => {
     setLeft(Math.max(1, Math.ceil((end.current - Date.now()) / 1000)));
-    setRunning(false);
+    setTurn(0);
   }, []);
-  return { left, running, start, pause, stop: useCallback(() => setRunning(false), []) };
+  return { left, running: turn > 0, start, pause, stop: useCallback(() => setTurn(0), []) };
 }
 
 type Mode = 'warm' | 'set' | 'hold' | 'rest' | 'time' | 'end';
