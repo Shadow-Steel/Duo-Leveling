@@ -12,9 +12,9 @@ permissions:
   contents: read
 
 jobs:
-  android:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       # The emulator reaches this machine at 10.0.2.2.
       UPDATES_URL: http://10.0.2.2:8123
@@ -43,7 +43,30 @@ jobs:
           npx expo export --platform android --output-dir dist-android
           node scripts/make-update.mjs dist-android updates
       - name: Build the app that stands in for a watch
-        run: sh scripts/seed-health/build.sh seed
+        run: sh scripts/android/watch-app/build.sh seed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          retention-days: 3
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            updates
+            seed/seed.apk
+
+  android:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [day, watch]
+    name: android, ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: builds
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -54,11 +77,11 @@ jobs:
           target: default # without Google services, which restart after boot and take running apps down with them
           arch: x86_64
           profile: pixel_6
-          script: python3 scripts/android-check.py
+          script: python3 scripts/android/${{ matrix.part }}.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-screens
+          name: android-screens-${{ matrix.part }}
           path: screens
       - name: Small copies in the log
         if: always()

@@ -118,8 +118,8 @@ The relay is one Worker with a Durable Object per party. Cloudflare deploys `rel
 The same workflow puts each version on Pages as a static [Expo update](https://docs.expo.dev/technical-specs/expo-updates-1/)
 (`scripts/make-update.mjs`). `runtimeVersion` in `app.config.js` decides which installs may take it.
 `npm test` checks the goals, the weekly plan, recovery, the raid, the coach and what the app makes of a watch.
-`.github/workflows/check.yml` installs a pull request on an Android emulator, updates it over the air and plays a day.
-There `scripts/seed-health` stands in for a watch app and writes made-up numbers into Health Connect.
+`.github/workflows/check.yml` tests a pull request on Android emulators. One updates it over the air and plays a day. On the
+other `scripts/android/watch-app` stands in for a watch app, writes made-up numbers into Health Connect, and the app reads them.
 `src/watch/health.ts` reads Health Connect, `src/watch/shortcut.ts` reads the pasted text and says how the shortcut is made.
 Once someone has made that shortcut on an iPhone, its iCloud link goes into `SHORTCUT_URL` there and nobody has to make it again.
 

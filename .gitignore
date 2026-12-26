@@ -44,5 +44,6 @@ yarn-error.*
 /ios
 /android
 
-# built by scripts/seed-health
+# built by scripts/android/watch-app
 /seed/
+__pycache__/

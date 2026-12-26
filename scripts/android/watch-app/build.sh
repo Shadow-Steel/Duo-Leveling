@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds seed.apk without Gradle: sh scripts/seed-health/build.sh OUT_DIR
+# Builds seed.apk without Gradle: sh scripts/android/watch-app/build.sh OUT_DIR
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 out=$1

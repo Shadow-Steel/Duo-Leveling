@@ -1,0 +1,196 @@
+"""Installs the app on the emulator, updates it over the air, and plays through a day."""
+import functools
+import http.server
+import re
+import threading
+import time
+
+from phone import APP, adb, back, begin, dump, expect, fail, find, footer, install, launch, running, shot, tab, tap, top
+
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory='updates')
+threading.Thread(target=http.server.ThreadingHTTPServer(('', 8123), handler).serve_forever, daemon=True).start()
+
+install()
+launch()
+expect('You have been selected.', 120)
+shot('1-installed')
+time.sleep(20)  # the update downloads in the background
+launch()
+expect('Updated by itself.')
+shot('2-updated')
+print('The app updated itself.')
+
+# Play a day, to see the animations and the pace coach on real Android.
+begin()
+time.sleep(4)
+shot('3-quest')
+# Scroll the drawings in and out of view and switch tabs, the hardest part for web views.
+pid = running()
+for i in range(20):
+    adb('shell', 'input', 'swipe', '500', '1700', '500', '500', '150')
+    adb('shell', 'input', 'swipe', '500', '700', '500', '1900', '150')
+    if i % 4 == 3:
+        for x in ('970', '755', '540', '325', '108'):  # Progress, Party, Guides, Plan and back to Today
+            adb('shell', 'input', 'tap', x, '2240')
+            time.sleep(0.6)
+        time.sleep(0.6)
+    if running() != pid:
+        fail(f'The app closed after {i + 1} rounds of scrolling')
+# Fresh starts, reading the screen while the drawings load and scroll.
+for i in range(12):
+    adb('shell', 'am', 'force-stop', APP)
+    adb('shell', 'monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1')
+    expect('Daily quest')
+    pid = running()
+    for _ in range(3):
+        dump()
+        adb('shell', 'input', 'swipe', '500', '1700', '500', '700')
+    time.sleep(1)
+    if not pid or running() != pid:
+        fail(f'The app closed on fresh start {i + 1}')
+top()
+tap('Start quest', tabbed=True)
+time.sleep(12)
+# The coach must be playing its recorded words, not falling back to the phone's own voice.
+uid = re.search(rf'{APP} uid:(\d+)', adb('shell', 'pm', 'list', 'packages', '-U', APP).decode()).group(1)
+audio = adb('shell', 'dumpsys', 'audio').decode(errors='replace').splitlines()
+players = [p for p in audio if f'u/pid:{uid}/' in p]
+print('Sound:', *players[-3:], sep='\n')
+if not any('state:started' in p for p in players):
+    print('All players:', *[p for p in audio if 'u/pid:' in p], sep='\n')
+    fail('The coach is silent')
+if b'Recorded voice failed' in adb('logcat', '-d'):
+    fail('The recorded voice failed')
+shot('4-coach')
+tap("I've stopped")
+expect('How many did you do?')
+for _ in range(20):
+    tap('One more')
+tap('Save set')
+time.sleep(3)
+shot('5-rest')
+adb('shell', 'input', 'tap', '540', '2032')  # Skip rest; a screen with a running clock is slow to read
+time.sleep(8)
+tap("I've stopped")
+expect('How many did you do?')
+for _ in range(30):
+    tap('One more')
+tap('Save set')
+time.sleep(1)
+shot('6-impact')
+expect('Quest cleared')
+shot('7-cleared')
+for i in range(6):
+    if not find('Continue', 6):
+        break
+    tap('Continue')
+    time.sleep(3.5)
+    shot(f'8-celebration-{i + 1}')
+expect('Train more')
+time.sleep(2)
+shot('9-done')
+tab('Progress')
+time.sleep(3)
+shot('10-progress')
+tap('Stats and trophies', tabbed=True)
+expect('Player stats')
+time.sleep(2)
+shot('11-stats')
+back()
+
+# A technique guide, with the moving figure.
+tab('Guides')
+tap('Squat', tabbed=True)
+time.sleep(8)
+shot('12-guide')
+tap('Common mistake')
+time.sleep(3)
+shot('13-mistake')
+# The emulator asks for less motion, so the figure waits for Play.
+tap('Play')
+moves = set()
+for _ in range(4):
+    moves.add(adb('exec-out', 'screencap'))
+    time.sleep(0.7)
+if len(moves) < 3:
+    fail('The figure does not move')
+back()
+
+# A strength session from another day of the week, so it doesn't matter which day it is.
+tab('Plan')
+shot('14-plan')
+today = adb('shell', 'date', '+%A').decode().strip()
+days = [(t, x, y) for t, x, y in dump() if re.match(r'\w+day, (?!rest|Run|Easy run|Mobility)', t) and not t.startswith(today)]
+if not days:
+    fail(f'No strength session in the week. Seen: {[t for t, _, _ in dump()]}')
+adb('shell', 'input', 'tap', *map(str, days[0][1:]))
+tap('Do this one today', tabbed=True)
+tap('None of these')
+time.sleep(2)
+shot('15-warm-up')
+footer()
+expect('Set 1 of')
+time.sleep(5)
+shot('16-set')
+tap('Set done')
+time.sleep(1)
+shot('17-rest')
+footer()
+expect('Set 2 of')
+tap('Something hurts')
+expect('Stop this exercise')
+back()
+expect('Set 2 of')
+back()
+tap('End and save')
+expect('damage on the raid boss')
+shot('18-saved')
+tap('See the hit on the boss')
+time.sleep(1.2)
+shot('19-hit')
+expect('HP')
+if find('Continue', 3):  # a level up or a trophy
+    tap('Continue')
+    time.sleep(3)
+tab('Today')
+
+# A goal in the player's own words.
+tab('Plan')
+tap('Write your first goal', tabbed=True)
+tap('For example')
+adb('shell', 'input', 'text', 'Stretch%s3%stimes%sa%sweek')
+back()  # the keyboard
+for _ in range(3):
+    tap('Continue')
+shot('20-goal')
+tap('Save goal')
+expect('Your week now follows')
+shot('21-new-week')
+
+# The coach's page, with its recorded sentences.
+tab('Today')
+top()
+tap('Coach', tabbed=True)
+expect('Say it')
+adb('logcat', '-c')
+tap('Say it')
+time.sleep(1.5)
+audio = adb('shell', 'dumpsys', 'audio').decode(errors='replace').splitlines()
+if not any('state:started' in p for p in audio if f'u/pid:{uid}/' in p):
+    fail('The coach does not speak its sentences')
+if b'Recorded voice failed' in adb('logcat', '-d'):
+    fail('The recorded sentences failed')
+time.sleep(4)
+shot('22-coach')
+tap('Injury')
+tap('Wrist')
+time.sleep(2)
+shot('23-injury')
+back()
+top()
+expect('Recovery quest')
+time.sleep(3)
+shot('24-recovery')
+if not running():
+    fail('The app closed')
+print('Played a full day.')
