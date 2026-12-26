@@ -18,6 +18,7 @@ import {
   isBodyWeight,
   mainGoal,
   newDraft,
+  numberText,
   paceOf,
   reached,
   readGoal,
@@ -85,7 +86,7 @@ export function GoalSheet({ app, id }: { app: AppModel; id: string }) {
 
       <Card>
         <View style={s.between}>
-          <Text style={text.title}>{g.kind === 'number' ? `${tidy(valueNow(g, m))} of ${tidy(g.to)} ${g.unit}` : stateText(g, m)}</Text>
+          <Text style={text.title}>{g.kind === 'number' ? numberText(g, valueNow(g, m)) : stateText(g, m)}</Text>
           <PaceText goal={g} measures={m} />
         </View>
         {g.kind === 'number' ? (

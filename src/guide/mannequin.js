@@ -418,7 +418,7 @@ export function createFigure(T) {
       ],
     },
     stepup: {
-      cam: { c: [0.2, 0.98], d: 3.7, az: 30 },
+      cam: { c: [0.2, 1.12], d: 4.2, az: 30 },
       hot: ['quads', 'glutes'],
       tempo: [1.7, 0.5, 1.9, 0.4],
       lift: 0.16,

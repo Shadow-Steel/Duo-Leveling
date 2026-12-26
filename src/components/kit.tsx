@@ -540,7 +540,7 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
   topTitle: { color: colors.text, fontFamily: display, fontSize: 26, lineHeight: 32 },
   sheet: { flex: 1, backgroundColor: colors.bg },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 68, paddingHorizontal: 16, paddingVertical: 12 },
   headTitle: { flex: 1, color: colors.text, fontFamily: display, fontSize: 19, lineHeight: 24 },
   sheetBody: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 20 },
   footer: { marginTop: 'auto', paddingTop: 20 },

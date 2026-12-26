@@ -223,5 +223,5 @@ const styles = StyleSheet.create({
   body: { width: '100%', maxWidth: 380, alignSelf: 'center', aspectRatio: W / H },
   side: { flex: 1, textAlign: 'center' },
   area: { flex: 1.4, color: colors.textDim, fontFamily: display, fontSize: 17, textAlign: 'center' },
-  foot: { color: colors.textDim, fontSize: 13, lineHeight: 19, paddingHorizontal: 4 },
+  foot: { color: colors.textDim, fontSize: 13, lineHeight: 19, marginTop: 14, paddingHorizontal: 4 },
 });

@@ -86,7 +86,9 @@ export async function loadFit(coach: CoachData): Promise<FitData> {
   const saved = await read<Partial<FitData> | null>(K.fit, null);
   if (saved) return { ...emptyFit, ...saved };
   const goals = goalsFromCoach(coach, dayKey(), readGoal);
-  return { ...emptyFit, goals, main: goals[0]?.id ?? null };
+  const fit = { ...emptyFit, goals, main: goals[0]?.id ?? null };
+  if (goals.length) await saveFit(fit); // they start today, not on every start until something changes
+  return fit;
 }
 export const saveFit = (f: FitData) => write(K.fit, f);
 

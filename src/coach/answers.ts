@@ -93,8 +93,8 @@ function goalReply(f: Facts): Reply {
     : g.kind !== 'number' || !date || ok === null
       ? `"${g.text}": ${stateText(g, m)}.`
       : ok
-        ? `Yes, if you keep going like this. You are at ${tidy(valueNow(g, m))} of ${tidy(g.to)} ${g.unit}, on the line to ${date}.`
-        : `Not quite yet. You are at ${tidy(valueNow(g, m))} of ${tidy(g.to)} ${g.unit}, a little behind the line to ${date}. Keep to your training days, or move the date under Plan.`;
+        ? `Yes, if you keep going like this. You are at ${stateText(g, m)}, on the line to ${date}.`
+        : `Not quite yet. You are at ${stateText(g, m)}, a little behind the line to ${date}. Keep to your training days, or move the date under Plan.`;
   const others = goals.filter((x) => x !== g).map((x) => `${x.text}: ${stateText(x, m)}`);
   return { say: 'goals', text: [first, ...others].join('\n') };
 }

@@ -114,14 +114,14 @@ function Changes({ app, session }: { app: AppModel; session: Session }) {
           small
           solid={level === 'full'}
           onPress={() => choose('full')}
-          style={{ flex: 1 }}
+          style={styles.choice}
         />
         <GlowButton
           label="Make it an easy day"
           small
           solid={level === 'light'}
           onPress={() => choose('light')}
-          style={{ flex: 1 }}
+          style={styles.choice}
         />
       </View>
       {level ? null : (
@@ -364,6 +364,7 @@ export function Today({
 }
 
 const styles = StyleSheet.create({
+  choice: { flex: 1, minHeight: 58, paddingHorizontal: 8 },
   mask: { height: 122, marginHorizontal: -8, marginTop: -4 },
   hello: { color: colors.text, fontSize: 17, lineHeight: 24, marginTop: 10, textAlign: 'center' },
   say: {

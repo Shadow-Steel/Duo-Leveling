@@ -303,9 +303,13 @@ export function goalShare(g: Goal, m: Measures): number {
 /** A weekly goal is never finished: it starts again on Monday. */
 export const reached = (g: Goal, m: Measures) => g.kind !== 'days' && goalShare(g, m) >= 100;
 
+/** "2 of 5 pull-ups", or "82.5 kg, goal 78" on the way down. */
+export const numberText = (g: NumberGoal, now: number) =>
+  g.to < g.from ? `${tidy(now)} ${g.unit}, goal ${tidy(g.to)}` : `${tidy(now)} of ${tidy(g.to)} ${g.unit}`;
+
 export function stateText(g: Goal, m: Measures): string {
   if (reached(g, m)) return 'Reached';
-  if (g.kind === 'number') return `${tidy(valueNow(g, m))} of ${tidy(g.to)} ${g.unit}`;
+  if (g.kind === 'number') return numberText(g, valueNow(g, m));
   if (g.kind === 'days') return `${Math.min(g.perWeek, doneThisWeek(g, m.today))} of ${g.perWeek} this week`;
   return `${g.steps.filter((s) => s.done).length} of ${g.steps.length} steps`;
 }

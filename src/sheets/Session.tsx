@@ -198,14 +198,17 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
     };
   }, []);
 
-  const pausable = mode !== 'set' && mode !== 'end';
+  const paused = useRef(false); // by a question, not by the player
   const ask = (what: 'stop' | 'hurt') => {
-    if (pausable && timer.running) timer.pause();
+    if (!asking) {
+      paused.current = timer.running;
+      if (timer.running) timer.pause();
+    }
     setAsking(what);
   };
   const goOn = () => {
     setAsking(null);
-    if (pausable) timer.start(timer.left);
+    if (paused.current) timer.start(timer.left);
   };
   const leave = (hit: boolean) => {
     if (!result) return flow.back();
@@ -214,6 +217,7 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
     flow.celebrate(result.r);
   };
   useBack(() => {
+    if (!session) return false;
     if (mode === 'end') leave(false);
     else if (asking) goOn();
     else ask('stop');
@@ -231,9 +235,11 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
     <Sheet
       title={title}
       right={
-        <Pressable onPress={() => ask('stop')} accessibilityRole="button" style={s.stop}>
-          <Text style={s.stopText}>Stop</Text>
-        </Pressable>
+        asking === 'stop' ? null : (
+          <Pressable onPress={() => ask('stop')} accessibilityRole="button" style={s.stop}>
+            <Text style={s.stopText}>Stop</Text>
+          </Pressable>
+        )
       }
       above={lift ? <Pips count={moves.length} at={i} /> : null}
       footer={footer}

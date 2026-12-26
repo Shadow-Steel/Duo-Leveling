@@ -115,3 +115,9 @@ test('goals from the coach move over', () => {
   assert.equal(goalShare(c, now), 40);
   assert.ok([a, b, c].every((g) => g.focus.length));
 });
+
+test('a goal that goes down reads the right way round', () => {
+  const g = goal('Run 5 km in 25 minutes', { from: '32' });
+  assert.equal(g.kind, 'number');
+  assert.equal(stateText(numbers(g, [[WED, 32], [WED, 29.5]]), m), '29.5 minutes, goal 25');
+});
