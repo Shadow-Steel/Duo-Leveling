@@ -78,9 +78,28 @@ def tap(text, seconds=30, tabbed=False):
     fail(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
 
 
+def tap_exact(text, seconds=30):
+    end = time.time() + seconds
+    while time.time() < end:
+        at = [(x, y) for t, x, y in dump() if t == text]
+        if at:
+            adb('shell', 'input', 'tap', *map(str, at[-1]))
+            return
+        time.sleep(1)
+    fail(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
+
+
 def expect(text, seconds=60):
     if not find(text, seconds):
         fail(f'Not on screen: {text}. Seen: {[t for t, _, _ in dump()]}')
+
+
+def scroll_to(text):
+    for _ in range(8):
+        if find(text, 2, tabbed=True):
+            return
+        adb('shell', 'input', 'swipe', '500', '1600', '500', '1000', '400')
+    fail(f'Not on this page: {text}. Seen: {[t for t, _, _ in dump()]}')
 
 
 def tab(name):
@@ -311,3 +330,65 @@ shot('24-recovery')
 if not running():
     fail('The app closed')
 print('Played a full day.')
+
+# A watch, through the real Health Connect. A small app stands in for the one that comes with the watch.
+SEED = 'com.duoleveling.seed'
+adb('install', 'seed/seed.apk')
+for what in ('SLEEP', 'HEART_RATE', 'RESTING_HEART_RATE', 'STEPS', 'EXERCISE', 'DISTANCE', 'WEIGHT'):
+    adb('shell', 'pm', 'grant', SEED, f'android.permission.health.WRITE_{what}')
+adb('shell', 'am', 'start', '-W', '-n', f'{SEED}/.Seed')
+for _ in range(20):
+    said = adb('logcat', '-d', '-s', 'SEED').decode(errors='replace')
+    if 'wrote' in said or 'failed' in said:
+        break
+    time.sleep(1)
+print(said[-1500:])
+if 'wrote' not in said:
+    fail('Health Connect did not take the numbers')
+
+launch()
+expect('Daily quest')
+top()
+tap('Connect your watch', tabbed=True)
+time.sleep(1)
+shot('25-watches')
+tap('Samsung')
+expect('This works')
+shot('26-samsung')
+tap_exact('Connect')
+time.sleep(4)
+shot('27-android-asks')
+print('Android asks:', [t for t, _, _ in dump()])
+if find('Get started', 3):  # Health Connect introduces itself the first time
+    tap_exact('Get started')
+tap_exact('Allow all')
+time.sleep(1)
+tap_exact('Allow')
+expect('Samsung, connected')
+expect('Last update today')
+shot('28-connected')
+back()
+scroll_to('Go a little easier today')
+scroll_to("Today's session")
+seen = [t for t, _, _ in dump()]
+for want in ('5 h 36', '63', '6,200'):
+    if not any(want in t for t in seen):
+        fail(f'Not from the watch: {want}. Seen: {seen}')
+shot('29-today')
+tab('Progress')
+scroll_to('Cardio minutes')
+time.sleep(1)
+shot('30-body')
+tab('Today')
+top()
+tap('Coach', tabbed=True)
+expect('Say it')
+scroll_to('Average 141 beats a minute')
+expect('Football yesterday')
+shot('31-coach-sees')
+launch()
+expect('Daily quest')
+scroll_to('Go a little easier today')  # still there after a fresh start
+if not running():
+    fail('The app closed')
+print('Read a watch through Health Connect.')

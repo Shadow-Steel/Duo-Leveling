@@ -32,6 +32,17 @@ Five tabs: Today, Plan, Guides, Party and Progress. The Coach and Settings are t
   suggests the next one.
 - Missing a session never breaks a streak. Only the daily quest counts for that.
 
+### Your watch
+- Connect a **Samsung, Apple, Xiaomi, Honor, OPPO or Huawei** watch under Today, Plan or Settings. The app says honestly what
+  each brand shares on your phone, and you choose what it may read: sleep, heart rate, steps, workouts and weight.
+- A short night or a high resting heart rate makes today's session a little easier. Football or a ride counts as cardio, so
+  the next run gets shorter. You always have the last word under Coach.
+- It fills in the sleep and steps habits, and any goal you allow it to, such as "Sleep 7 hours" or "Run 5 km". Progress
+  shows your nights, your resting heart rate over eight weeks and your cardio minutes. Runs show your easy heart rate zone.
+- Android reads from Google's **Health Connect**, where the watch apps put their numbers. Apple only lets apps from its store
+  read Apple Health, so on an iPhone a small **shortcut** in Apple's free Shortcuts app copies the numbers and you paste them.
+- What the watch says never earns XP or raid damage, so training counts the same with and without one.
+
 ### Party of up to 10
 - **Weekly raid**: everyone fights the same boss from Monday to Sunday. A cleared quest does 10 damage, a session up to 30.
 - **What your party did**, with a cheer for each. Tap a member for their week, extra workouts and shared notes.
@@ -62,8 +73,8 @@ Five tabs: Today, Plan, Guides, Party and Progress. The Coach and Settings are t
 Works offline; your stats are shared again once you're back online.
 
 ## How it works
-- Your full history is saved on your own phone. Weight, height, age, goals, equipment, habits, how you feel,
-  injuries and what the coach learned never leave it. The party sees your reps, that you trained, the name of the session
+- Your full history is saved on your own phone. Weight, height, age, goals, equipment, habits, how you feel, injuries, what
+  your watch says and what the coach learned never leave it, unless you let Google back up your phone to your own account. The party sees your reps, that you trained, the name of the session
   and your raid damage. On recovery days it sees the word Recovery, not why.
 - Each phone shares a small summary of its reps and stats through the **party relay** in `relay/`, a free Cloudflare Worker
   that the owner of this repository runs. The 10-character party code is the secret that keeps your party private.
@@ -73,7 +84,7 @@ Works offline; your stats are shared again once you're back online.
 
 ## Install
 
-### Android
+### Android (8 or newer)
 1. Download the app: https://github.com/Shadow-Steel/Duo-Leveling/releases/latest/download/duo-leveling.apk and open it.
    If asked, allow your browser to "install unknown apps".
 2. Open Duo Leveling, enter your name, choose **Create party**, and send the party code to your friends.
@@ -106,8 +117,11 @@ The relay is one Worker with a Durable Object per party. Cloudflare deploys `rel
 `.github/workflows/build.yml` builds the APK (expo prebuild + Gradle) and deploys the web build to GitHub Pages.
 The same workflow puts each version on Pages as a static [Expo update](https://docs.expo.dev/technical-specs/expo-updates-1/)
 (`scripts/make-update.mjs`). `runtimeVersion` in `app.config.js` decides which installs may take it.
-`npm test` checks the goals, the weekly plan, recovery, the raid and the coach.
+`npm test` checks the goals, the weekly plan, recovery, the raid, the coach and what the app makes of a watch.
 `.github/workflows/check.yml` installs a pull request on an Android emulator, updates it over the air and plays a day.
+There `scripts/seed-health` stands in for a watch app and writes made-up numbers into Health Connect.
+`src/watch/health.ts` reads Health Connect, `src/watch/shortcut.ts` reads the pasted text and says how the shortcut is made.
+Once someone has made that shortcut on an iPhone, its iCloud link goes into `SHORTCUT_URL` there and nobody has to make it again.
 
 The animations are drawn by `src/fx/engine.js`: on a canvas on the web, in a transparent web view on Android.
 The 3D figure is `src/guide/mannequin.js`, with three.js (MIT). Run `npm run fx` after editing either. The art is original. Sound words use Dela Gothic One and the interface uses

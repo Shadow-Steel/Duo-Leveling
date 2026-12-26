@@ -4,6 +4,7 @@ import { answer } from '../src/coach/answers';
 import { Facts, insights, planFor, weightText } from '../src/coach/plan';
 import { FitData } from '../src/fit/data';
 import { addDays } from '../src/logic';
+import { emptyWatch, WatchData } from '../src/watch/data';
 import { coach, fitWith, goal, log, ME, numbers, session, WED } from './helpers';
 
 const facts = (fit: FitData, over: Partial<Facts> = {}): Facts => ({
@@ -51,4 +52,31 @@ test('the coach answers with the goals and equipment of the plan', () => {
   assert.match(answer(facts(fitWith([])), 'Will I reach my goal in time?', 0).text, /no goals yet/);
   // Danger still comes first.
   assert.equal(answer(f, 'I have chest pain, what can I do?', 0).say, 'emergency');
+});
+
+test('the coach compares the night and the heart with what is usual', () => {
+  const days = (last: WatchData['days'][string], usual: (i: number) => WatchData['days'][string]) =>
+    Object.fromEntries([...Array.from({ length: 56 }, (_, i) => [addDays(WED, -i), i ? usual(i) : last])]);
+  const seen = (last: WatchData['days'][string], usual: (i: number) => WatchData['days'][string] = (i) => ({ sleep: 426, rest: 57 + Math.floor(i / 8) })) =>
+    facts(fitWith([]), { watch: { ...emptyWatch, brand: 'samsung', on: ['sleep', 'heart'], days: days(last, usual) } });
+  const ask = (f: Facts, q = 'How did I sleep?') => answer(f, q, 0).text;
+
+  assert.match(ask(facts(fitWith([]))), /can't see your sleep/);
+  assert.match(ask(seen({})), /not arrived/);
+  assert.match(ask(seen({ sleep: 336 })), /^5 h 36, about an hour and a half less than your usual. One short night is no problem/);
+  assert.match(ask(seen({ sleep: 336 }, (i) => ({ sleep: i < 3 ? 330 : 426 }))), /three short nights in a week/);
+  assert.match(ask(seen({ sleep: 420 })), /close to your usual 7 h 06/);
+  assert.match(ask(seen({ sleep: 500 })), /more than your usual/);
+  assert.match(ask(seen({ rest: 57 }), 'Am I getting fitter?'), /heart rate went from 63 to 57 in eight weeks/);
+  // General questions about sleep and rest still get the general answer.
+  assert.match(ask(seen({ sleep: 336 }), 'How much sleep do I need?'), /seven to nine hours/);
+});
+
+test('after football the coach adds nothing on a rest day', () => {
+  const at = `${WED}T10:00:00.000Z`;
+  const activities = [{ id: 'a', day: WED, at, name: 'Football', kind: 'sport' as const, min: 60 }];
+  const watch: WatchData = { ...emptyWatch, brand: 'samsung', on: ['work'], activities };
+  const f = facts(fitWith([], { days: [0, 4] }), { watch });
+  assert.equal(planFor(f).session, null);
+  assert.equal(planFor(f).extra, null);
 });

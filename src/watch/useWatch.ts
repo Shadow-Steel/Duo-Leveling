@@ -24,7 +24,7 @@ interface Around {
   coach: CoachData;
   fit: FitData;
   setCoach: (patch: Partial<CoachData>) => void;
-  setFit: (patch: Partial<FitData>) => void;
+  setFit: (change: (f: FitData) => Partial<FitData>) => void;
 }
 
 /** The connection to the watch: reading it, keeping what it says on this phone, and filling in goals and weight. */
@@ -150,8 +150,8 @@ export function useWatch(around: Around) {
 
   // New numbers, a new session or a goal that was just written: whatever the watch can fill in is filled in.
   useEffect(() => {
-    const patch = fillGoals(fit, data, extras, today);
-    if (patch.goals) setFit(patch);
+    const fill = (f: FitData) => fillGoals(f, data, extras, today);
+    if (fill(fit).goals) setFit(fill);
   }, [fit, data, extras, today, setFit]);
 
   return useMemo(

@@ -15,6 +15,7 @@ import {
   emptyHaul,
   Haul,
   hoursText,
+  only,
   restWeeks,
   trainedWith,
 } from '../src/watch/body';
@@ -317,4 +318,13 @@ test('names, zones and weeks', () => {
     todaysSession(fitWith([]), { today: WED, injury: null, extras: [], watch: steady({ sleep: 300 }) })?.kind,
     'lift',
   );
+});
+
+test('what the player stops sharing is forgotten', () => {
+  const w = { ...steady({ sleep: 400, rest: 60 }), activities: [act(WED)], beats: { a: 130 } };
+  const less = only(w, ['steps', 'work']);
+  assert.deepEqual(less.days[addDays(WED, -1)], { steps: 6000 });
+  assert.equal(less.days[WED], undefined);
+  assert.equal(less.activities.length, 1);
+  assert.deepEqual(less.beats, {});
 });
