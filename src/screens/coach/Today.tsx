@@ -5,11 +5,15 @@ import { Feel, Trait } from '../../coach/data';
 import { LineId, LINES } from '../../coach/lines';
 import { insights, learned, planFor } from '../../coach/plan';
 import { Pain } from '../../coach/injury';
+import { Listed } from '../../components/kit';
 import { GlowButton, Pill, SystemWindow } from '../../components/ui';
+import type { Level } from '../../fit/data';
+import { easyWeek, levelOn, Session, sessionOn } from '../../fit/week';
 import { useFlow } from '../../flow/context';
 import { FxView } from '../../fx/FxView';
 import { isCleared } from '../../logic';
 import { colors } from '../../theme';
+import type { AppModel } from '../../useApp';
 import type { PageProps } from '../Coach';
 import { coachStyles as cs, Item } from './shared';
 
@@ -19,7 +23,16 @@ export interface Message {
   call?: boolean; // offer to call an ambulance
 }
 
-const QUESTIONS = ['My plan today', 'My wrist hurts', 'How is my weight goal?', 'I feel lazy', 'Raise my speed'];
+const QUESTIONS = [
+  'My plan today',
+  'Will I reach my goal in time?',
+  'Am I getting fitter?',
+  'What can I do at home?',
+  'How is my weight goal?',
+  'My wrist hurts',
+  'I feel lazy',
+  'Raise my speed',
+];
 const FEELS: { how: Feel; say: LineId }[] = [
   { how: 'Easy', say: 'easy' },
   { how: 'Right', say: 'right' },
@@ -67,6 +80,64 @@ function PainCheck({ app, speak }: PageProps) {
   );
 }
 
+const LEVELS: Record<Level, string> = {
+  full: 'You are ready for today',
+  less: 'Go a little easier today',
+  light: 'An easy day today',
+};
+
+/** What the coach did to today's session and why, and the player's last word on it. */
+function Changes({ app, session }: { app: AppModel; session: Session }) {
+  const { open } = useFlow();
+  const { fit, today, coach, setFit } = app;
+  const level = levelOn(fit, today);
+  const check = fit.check?.day === today ? fit.check : { day: today };
+  const list = [
+    level === 'light'
+      ? "Easy mobility in place of today's session"
+      : level === 'less'
+        ? session.kind === 'run'
+          ? 'A shorter run today'
+          : session.kind === 'lift' && 'One set fewer on every exercise today'
+        : null,
+    easyWeek(fit, today) && session.kind === 'lift' && 'One set fewer this week, because last week felt too hard',
+    coach.injury && `Nothing that loads your ${coach.injury.area.toLowerCase()}`,
+  ].filter((x): x is string => !!x);
+  const choose = (choice: Level) => setFit({ check: { ...check, choice } });
+  return (
+    <SystemWindow title={level ? LEVELS[level] : 'How are you today?'}>
+      <Text style={cs.dim}>What I changed</Text>
+      <Listed items={list.length ? list : ['Nothing today. Full session.']} icon="ok" />
+      <View style={[cs.row, { marginTop: 12 }]}>
+        <GlowButton
+          label="I feel fine, full session"
+          small
+          solid={level === 'full'}
+          onPress={() => choose('full')}
+          style={{ flex: 1 }}
+        />
+        <GlowButton
+          label="Make it an easy day"
+          small
+          solid={level === 'light'}
+          onPress={() => choose('light')}
+          style={{ flex: 1 }}
+        />
+      </View>
+      {level ? null : (
+        <GlowButton
+          label="Let me ask three questions"
+          small
+          outline
+          onPress={() => open({ kind: 'check' })}
+          style={{ marginTop: 8 }}
+        />
+      )}
+      <Text style={[cs.dim, { marginTop: 10 }]}>You always decide. These are estimates, not medical advice.</Text>
+    </SystemWindow>
+  );
+}
+
 export function Today({
   app,
   facts,
@@ -85,7 +156,7 @@ export function Today({
   setChat: React.Dispatch<React.SetStateAction<Message[]>>;
   openInjury: () => void;
 }) {
-  const { me, duo, covered, celebrate, train } = useFlow();
+  const { me, duo, covered, celebrate, train, startSession } = useFlow();
   const { coach, today } = app;
   const [question, setQuestion] = useState('');
   const [hurt, setHurt] = useState(false);
@@ -96,6 +167,8 @@ export function Today({
   const hello = greeting(facts, cleared);
   const [upper, core] = plan.swap ?? ['Pushups', app.profile!.abExercise];
   const extraDone = app.extras.some((e) => e.day === today && e.name === plan.extra?.name);
+  const session = plan.session;
+  const done = sessionOn(app.extras, today);
   const felt = coach.feel.find(([d]) => d === today)?.[1];
   const trained = me.today.pushups + me.today.abs > 0;
 
@@ -160,6 +233,7 @@ export function Today({
       </SystemWindow>
 
       <PainCheck app={app} facts={facts} speak={speak} />
+      {session && !done ? <Changes app={app} session={session} /> : null}
 
       {plan.kind === 'rest' ? (
         <SystemWindow title="Rest day" accent={colors.danger}>
@@ -177,6 +251,15 @@ export function Today({
           <Item title={core} detail={plan.abs > 30 ? 'Your own target. 30 clears the quest' : undefined}>
             {target(me.today.abs, plan.abs)}
           </Item>
+          {done ? (
+            <Item title={done.name} detail={`Training, ${done.amount} min`}>
+              <Text style={[cs.itemTitle, { color: colors.success }]}>Done</Text>
+            </Item>
+          ) : session ? (
+            <Item title={session.name} detail={`Training, about ${session.minutes} min`}>
+              <GlowButton label="Start" small onPress={() => startSession(session.day)} />
+            </Item>
+          ) : null}
           {plan.extra ? (
             <Item
               title={`${plan.extra.name}, ${plan.extra.amount} ${plan.extra.unit}`}

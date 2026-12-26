@@ -1,17 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { View } from 'react-native';
 import { LineId } from '../coach/lines';
 import { Facts } from '../coach/plan';
-import { CoachPage } from '../flow/context';
+import { Seg, Sheet } from '../components/kit';
+import { CoachPage, useFlow } from '../flow/context';
 import { endSpeech, sayLine } from '../flow/speech';
-import { colors, display } from '../theme';
 import { AppModel } from '../useApp';
 import { Body } from './coach/Body';
-import { Goals } from './coach/Goals';
 import { InjuryGuide } from './coach/InjuryGuide';
 import { Message, Today } from './coach/Today';
 
-const PAGES: CoachPage[] = ['Today', 'Goals', 'Body', 'Injury'];
+const PAGES = [
+  ['Today', 'Today'],
+  ['Body', 'Body'],
+  ['Injury', 'Injury'],
+] as const;
 
 export interface PageProps {
   app: AppModel;
@@ -20,11 +23,13 @@ export interface PageProps {
   speak: (id: LineId) => void;
 }
 
-export function Coach({ app, page, setPage }: { app: AppModel; page: CoachPage; setPage: (p: CoachPage) => void }) {
-  const { today, profile, logs, extras, rest, coach } = app;
+export function Coach({ app, start = 'Today' }: { app: AppModel; start?: CoachPage }) {
+  const { back } = useFlow();
+  const [page, setPage] = useState(start);
+  const { today, profile, logs, extras, rest, coach, fit } = app;
   const facts = useMemo<Facts>(
-    () => ({ today, profile: profile!, logs, extras, rest, coach }),
-    [today, profile, logs, extras, rest, coach],
+    () => ({ today, profile: profile!, logs, extras, rest, coach, fit }),
+    [today, profile, logs, extras, rest, coach, fit],
   );
   const [talking, setTalking] = useState(false);
   const [chat, setChat] = useState<Message[]>([]);
@@ -50,56 +55,31 @@ export function Coach({ app, page, setPage }: { app: AppModel; page: CoachPage; 
 
   const props = { app, facts, speak };
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.pages}>
-        {PAGES.map((p) => (
-          <Pressable
-            key={p}
-            onPress={() => setPage(p)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: p === page }}
-            style={[styles.page, p === page && styles.pageOn]}
-          >
-            <Text style={[styles.pageText, p === page && { color: colors.bg }]}>{p}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <ScrollView key={page} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {page === 'Today' ? (
-          <Today
-            {...props}
-            talking={talking}
-            speakNow={speakNow}
-            quiet={quiet}
-            chat={chat}
-            setChat={setChat}
-            openInjury={() => setPage('Injury')}
-          />
-        ) : page === 'Goals' ? (
-          <Goals {...props} />
-        ) : page === 'Body' ? (
-          <Body {...props} />
-        ) : (
-          <InjuryGuide {...props} />
-        )}
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <Sheet
+      key={page} // each page starts at the top
+      title="Coach"
+      onBack={back}
+      above={
+        <View style={{ marginHorizontal: 16, marginBottom: 4 }}>
+          <Seg label="Coach pages" options={PAGES} value={page} onChange={setPage} />
+        </View>
+      }
+    >
+      {page === 'Today' ? (
+        <Today
+          {...props}
+          talking={talking}
+          speakNow={speakNow}
+          quiet={quiet}
+          chat={chat}
+          setChat={setChat}
+          openInjury={() => setPage('Injury')}
+        />
+      ) : page === 'Body' ? (
+        <Body {...props} />
+      ) : (
+        <InjuryGuide {...props} />
+      )}
+    </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  scroll: { padding: 16, paddingBottom: 40 },
-  pages: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 },
-  page: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: '#0f2547',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pageOn: { backgroundColor: colors.glow, borderColor: colors.glow },
-  pageText: { color: colors.glow, fontFamily: display, fontSize: 15 },
-});

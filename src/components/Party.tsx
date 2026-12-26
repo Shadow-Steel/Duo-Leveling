@@ -146,7 +146,7 @@ export function PartyCard({ app }: { app: AppModel }) {
       ) : app.syncError === FULL ? (
         <>
           <Text style={styles.wait}>{FULL}</Text>
-          <Text style={styles.hint}>Ask someone to leave it, or join another party under System.</Text>
+          <Text style={styles.hint}>Ask someone to leave it, or join another party in Settings.</Text>
         </>
       ) : (
         <>

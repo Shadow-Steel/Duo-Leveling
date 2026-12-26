@@ -1,18 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Sheet } from '../components/kit';
 import { Label, SystemWindow } from '../components/ui';
 import { Workouts } from '../components/Workouts';
 import { NOTE_MAX } from '../extras';
+import { useFlow } from '../flow/context';
 import { addDays, dayKey, parseDay } from '../logic';
 import { colors, display } from '../theme';
 import { AppModel } from '../useApp';
@@ -63,6 +55,7 @@ function NoteEditor({ app, day }: { app: AppModel; day: string }) {
 }
 
 export function Journal({ app }: { app: AppModel }) {
+  const { back } = useFlow();
   const { today, notes } = app;
   const [day, setDay] = useState(today);
   useEffect(() => setDay(today), [today]);
@@ -77,53 +70,50 @@ export function Journal({ app }: { app: AppModel }) {
     .slice(0, PAST_NOTES);
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <View style={styles.dayRow}>
-          <Pressable
-            accessibilityLabel="Previous day"
-            disabled={!canBack}
-            onPress={() => setDay(addDays(day, -1))}
-            style={[styles.nav, !canBack && styles.navOff]}
-          >
-            <Text style={styles.navText}>‹</Text>
-          </Pressable>
-          <View style={{ alignItems: 'center' }}>
-            <Label>{day === today ? 'Today' : day === addDays(today, -1) ? 'Yesterday' : 'Journal'}</Label>
-            <Text style={styles.day}>{shortDate(day)}</Text>
-          </View>
-          <Pressable
-            accessibilityLabel="Next day"
-            disabled={!canNext}
-            onPress={() => setDay(addDays(day, 1))}
-            style={[styles.nav, !canNext && styles.navOff]}
-          >
-            <Text style={styles.navText}>›</Text>
-          </Pressable>
+    <Sheet title="Journal" onBack={back}>
+      <View style={styles.dayRow}>
+        <Pressable
+          accessibilityLabel="Previous day"
+          disabled={!canBack}
+          onPress={() => setDay(addDays(day, -1))}
+          style={[styles.nav, !canBack && styles.navOff]}
+        >
+          <Text style={styles.navText}>‹</Text>
+        </Pressable>
+        <View style={{ alignItems: 'center' }}>
+          <Label>{day === today ? 'Today' : day === addDays(today, -1) ? 'Yesterday' : 'Journal'}</Label>
+          <Text style={styles.day}>{shortDate(day)}</Text>
         </View>
+        <Pressable
+          accessibilityLabel="Next day"
+          disabled={!canNext}
+          onPress={() => setDay(addDays(day, 1))}
+          style={[styles.nav, !canNext && styles.navOff]}
+        >
+          <Text style={styles.navText}>›</Text>
+        </Pressable>
+      </View>
 
-        <Workouts app={app} day={day} />
-        <NoteEditor app={app} day={day} />
+      <Workouts app={app} day={day} />
+      <NoteEditor app={app} day={day} />
 
-        {past.length > 0 ? (
-          <SystemWindow title="Earlier notes">
-            {past.map((d) => (
-              <Pressable key={d} onPress={() => setDay(d)} style={styles.past}>
-                <Text style={styles.pastDate}>{shortDate(d)}</Text>
-                <Text style={styles.pastText} numberOfLines={2}>
-                  {notes[d].text}
-                </Text>
-              </Pressable>
-            ))}
-          </SystemWindow>
-        ) : null}
-      </ScrollView>
-    </KeyboardAvoidingView>
+      {past.length > 0 ? (
+        <SystemWindow title="Earlier notes">
+          {past.map((d) => (
+            <Pressable key={d} onPress={() => setDay(d)} style={styles.past}>
+              <Text style={styles.pastDate}>{shortDate(d)}</Text>
+              <Text style={styles.pastText} numberOfLines={2}>
+                {notes[d].text}
+              </Text>
+            </Pressable>
+          ))}
+        </SystemWindow>
+      ) : null}
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: 16, paddingBottom: 40 },
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
   day: { color: colors.text, fontSize: 20, fontWeight: '800', marginTop: 4 },
   nav: {

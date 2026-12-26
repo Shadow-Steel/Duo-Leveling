@@ -75,7 +75,7 @@ export type RestDays = ReadonlySet<string>;
 const NO_REST: RestDays = new Set();
 
 /** Cleared days in a row ending on `from` (inclusive), walking backwards. */
-function runEndingAt(days: Map<string, DayTotal>, from: string, rest: RestDays, stopBefore?: string) {
+export function runEndingAt(days: Map<string, DayTotal>, from: string, rest: RestDays, stopBefore?: string) {
   let cursor = from;
   let n = 0;
   while (isCleared(days.get(cursor)) || rest.has(cursor)) {

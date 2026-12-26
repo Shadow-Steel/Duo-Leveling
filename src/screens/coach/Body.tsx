@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';
 import { ageOn, bmiFor, Bmi, inRange, isAdult, RANGE, round1, weightNow, withWeight } from '../../coach/body';
 import { weightText } from '../../coach/plan';
+import { Line } from '../../components/Line';
 import { GlowButton, SystemWindow } from '../../components/ui';
 import { parseDay } from '../../logic';
 import { daysBetween } from '../../season';
@@ -59,22 +60,9 @@ function Trend({ weights }: { weights: [string, number][] }) {
       {width
         ? points.map((p, i) => {
             const next = points[i + 1];
-            const length = next ? Math.hypot(next.x - p.x, next.y - p.y) : 0;
             return (
               <React.Fragment key={p.d}>
-                {next ? (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      left: (p.x + next.x - length) / 2,
-                      top: (p.y + next.y) / 2 - 1.5,
-                      width: length,
-                      height: 3,
-                      backgroundColor: colors.glow,
-                      transform: [{ rotate: `${Math.atan2(next.y - p.y, next.x - p.x)}rad` }],
-                    }}
-                  />
-                ) : null}
+                {next ? <Line from={[p.x, p.y]} to={[next.x, next.y]} color={colors.glow} /> : null}
                 <View style={[styles.point, { left: p.x - 4, top: p.y - 4 }]} />
               </React.Fragment>
             );

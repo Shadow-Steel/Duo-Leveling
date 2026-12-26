@@ -98,7 +98,7 @@ function Cleared({ result, abs, onNext }: { result: LogResult; abs: string; onNe
         <View style={styles.center}>
           {open ? (
             <Animated.View style={[styles.full, pop]}>
-              <SystemWindow style={{ marginBottom: 0 }}>
+              <SystemWindow style={{ marginTop: 0 }}>
                 <Text style={[styles.title, { color: colors.success }]}>
                   {result.late ? 'Yesterday recovered' : 'Quest cleared'}
                 </Text>

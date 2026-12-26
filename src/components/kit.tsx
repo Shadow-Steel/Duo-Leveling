@@ -76,21 +76,23 @@ export function Sheet({
   above,
   footer,
   children,
+  refresh,
   scrollRef,
 }: {
   title: string;
-  onBack: () => void;
+  onBack?: () => void; // without it there is no button on the left
   close?: boolean; // a cross in place of the arrow
   right?: ReactNode;
   above?: ReactNode; // stays in place while the rest scrolls
   footer?: ReactNode;
   children: ReactNode;
+  refresh?: React.ReactElement<RefreshControlProps>;
   scrollRef?: Ref<ScrollViewInstance>;
 }) {
   return (
     <KeyboardAvoidingView style={s.sheet} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
       <View style={s.head}>
-        <IconButton name={close ? 'x' : 'back'} label={close ? 'Close' : 'Back'} onPress={onBack} />
+        {onBack ? <IconButton name={close ? 'x' : 'back'} label={close ? 'Close' : 'Back'} onPress={onBack} /> : null}
         <Text style={s.headTitle} accessibilityRole="header" numberOfLines={2}>
           {title}
         </Text>
@@ -101,6 +103,7 @@ export function Sheet({
         ref={scrollRef}
         contentContainerStyle={s.sheetBody}
         keyboardShouldPersistTaps="handled"
+        refreshControl={refresh}
         showsVerticalScrollIndicator={false}
       >
         {children}
@@ -344,12 +347,14 @@ export function Chips<T extends string | number>({
   value,
   onChange,
   scroll,
+  grow,
   style,
 }: {
   options: readonly Choice<T>[];
   value: T | null | readonly T[];
   onChange: (v: T) => void;
   scroll?: boolean; // one row that scrolls sideways
+  grow?: boolean; // share the whole width
   style?: StyleProp<ViewStyle>;
 }) {
   const many = Array.isArray(value);
@@ -364,9 +369,11 @@ export function Chips<T extends string | number>({
         }}
         accessibilityRole={many ? 'checkbox' : 'radio'}
         accessibilityState={{ checked: on }}
-        style={[s.chip, on && { backgroundColor: colors.glow, borderColor: colors.glow }]}
+        style={[s.chip, grow && s.chipGrow, on && { backgroundColor: colors.glow, borderColor: colors.glow }]}
       >
-        <Text style={[s.chipText, on && { color: colors.ink, fontWeight: '600' }]}>{text}</Text>
+        <Text style={[s.chipText, on && { color: colors.ink, fontWeight: '600' }]} numberOfLines={grow ? 1 : undefined}>
+          {text}
+        </Text>
       </Pressable>
     );
   });
@@ -596,6 +603,7 @@ const s = StyleSheet.create({
     borderColor: colors.edge,
     backgroundColor: colors.inset,
   },
+  chipGrow: { flex: 1, paddingHorizontal: 4, alignItems: 'center' },
   chipText: { color: colors.text, fontSize: 15, fontWeight: '500' },
   sideways: { marginHorizontal: -16, flexGrow: 0 },
   sidewaysBody: { gap: 8, paddingHorizontal: 16 },

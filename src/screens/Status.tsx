@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { DuelArena, DuoCard, LeagueCard } from '../components/Duel';
+import { Sheet } from '../components/kit';
 import { StatsCard } from '../components/Radar';
 import { Trophies } from '../components/Trophies';
 import { Bar, Label, MemberPicker, RankBadge, SystemWindow } from '../components/ui';
@@ -80,7 +81,7 @@ function Chart({ series }: { series: { color: string; days: Map<string, { pushup
   );
 }
 
-function Sheet({ name, s, color }: { name: string; s: Stats; color: string }) {
+function PlayerCard({ name, s, color }: { name: string; s: Stats; color: string }) {
   return (
     <SystemWindow title="Status" accent={color}>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
@@ -149,7 +150,7 @@ function Blocks({ mine, rival, year }: { mine: Block[]; rival?: { name: string; 
 export function Status({ app }: { app: AppModel }) {
   const profile = app.profile!;
   const { today } = app;
-  const { me, myDays, others, rival: opponent, duo, duel, league, won, trophies, covered } = useFlow();
+  const { me, myDays, others, rival: opponent, duo, duel, league, won, trophies, covered, back } = useFlow();
   // Who the comparisons below are with: this week's opponent until the player picks someone.
   const [picked, setPicked] = useState<string | null>(null);
   const rival = others.find((o) => o.id === picked) ?? opponent;
@@ -164,12 +165,13 @@ export function Status({ app }: { app: AppModel }) {
   );
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.scroll}
-      refreshControl={<RefreshControl refreshing={app.syncing} onRefresh={app.sync} tintColor={colors.glow} />}
+    <Sheet
+      title="Stats and trophies"
+      onBack={back}
+      refresh={<RefreshControl refreshing={app.syncing} onRefresh={app.sync} tintColor={colors.glow} />}
     >
       <StatsCard app={app} />
-      <Sheet name={profile.name} s={me} color={colors.glow} />
+      <PlayerCard name={profile.name} s={me} color={colors.glow} />
 
       {opponent && duel ? (
         <>
@@ -212,13 +214,12 @@ export function Status({ app }: { app: AppModel }) {
         <Text style={styles.legend}>Total reps per day. Dashed line = daily quest (50).</Text>
       </SystemWindow>
 
-      {rival && them ? <Sheet name={rival.name} s={them} color={colors.rival} /> : null}
-    </ScrollView>
+      {rival && them ? <PlayerCard name={rival.name} s={them} color={colors.rival} /> : null}
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: 16, paddingBottom: 40 },
   name: { color: colors.text, fontSize: 22, fontWeight: '800' },
   title: { fontFamily: display, fontSize: 13, marginTop: 2 },
   lv: { color: colors.text, fontFamily: display, fontSize: 16 },

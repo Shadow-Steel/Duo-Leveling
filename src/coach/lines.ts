@@ -17,6 +17,8 @@ export const LINES = {
   plan: 'Here is your plan for today.',
   goals: 'Here is how your goals are going.',
   noGoals: 'You have no goals yet. Add one, and I will build your plan around it.',
+  fitter: 'Here is how far you have come.',
+  kit: 'Here is what you can train with.',
   weight: 'Here is how your weight is going.',
   noWeight: 'Add your weight and height first. Then I can track them for you.',
   young: 'For now I only track your weight and height. Talk to a parent or a clinic before you try to lose weight.',

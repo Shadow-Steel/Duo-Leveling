@@ -50,6 +50,6 @@ for key, text in lines.items():
     print(f'{length:5.1f} s  {key}')
 (SRC / 'flow/voice.lines.ts').write_text(
     "// Made by scripts/make-lines.py\nimport { LineId } from '../coach/lines';\n\n"
-    f'/* prettier-ignore */\nexport const LINE_CLIPS: Record<LineId, string> = {{\n{body}}};\n'
+    f'/* prettier-ignore */\nexport const LINE_CLIPS: Partial<Record<LineId, string>> = {{\n{body}}};\n'
 )
 print(f'{len(lines)} sentences, {seconds:.0f} seconds, {len(body) // 1024} KB')

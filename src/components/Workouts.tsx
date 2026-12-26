@@ -54,7 +54,7 @@ function WorkoutForm({
   return (
     <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.formScroll} keyboardShouldPersistTaps="handled">
-        <SystemWindow title="Add workout" style={{ marginBottom: 0 }}>
+        <SystemWindow title="Add workout" style={{ marginTop: 0 }}>
           <Label>Workout</Label>
           <TextInput
             value={name}
@@ -124,11 +124,11 @@ function WorkoutForm({
   );
 }
 
-/** A day's own workouts, with the button to add one. Only today and yesterday can change, like the quest. */
-export function Workouts({ app, day }: { app: AppModel; day: string }) {
+/** A day's workouts, with the button to add one. Only today and yesterday can change, like the quest. */
+export function Workouts({ app, day, own }: { app: AppModel; day: string; own?: boolean /* leave out guided sessions */ }) {
   const [adding, setAdding] = useState(false);
   const { celebrate } = useFlow();
-  const entries = app.extras.filter((e) => e.day === day);
+  const entries = app.extras.filter((e) => e.day === day && !(own && e.session));
   const xp = extraXpOn(app.extras, day);
   const canEdit = day >= addDays(app.today, -1);
 
@@ -145,7 +145,7 @@ export function Workouts({ app, day }: { app: AppModel; day: string }) {
         <View key={e.id} style={styles.entry}>
           <View style={{ flex: 1 }}>
             <Text style={styles.entryName}>{e.name}</Text>
-            {e.desc ? <Text style={styles.entryDesc}>{e.desc}</Text> : null}
+            {e.desc || e.session ? <Text style={styles.entryDesc}>{e.desc ?? 'Guided session'}</Text> : null}
           </View>
           <Text style={styles.entryAmount}>
             {e.amount} {e.unit}

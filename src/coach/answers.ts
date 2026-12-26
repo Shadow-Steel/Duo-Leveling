@@ -1,8 +1,12 @@
+import { mainGoal, onTrack, reached, stateText, tidy, valueNow } from '../fit/goals';
+import { possibleAt, sessionOn } from '../fit/week';
+import { sessionsIn } from '../fit/recovery';
+import { addDays, parseDay, weekStart } from '../logic';
 import { STATS, Stat } from '../types';
 import { bmiFor, isAdult, round1, weightNow } from './body';
 import { Area } from './injury';
 import { LineId, LINES } from './lines';
-import { Facts, goalShare, insights, Plan, planFor, weightText } from './plan';
+import { Facts, insights, measuresOf, Plan, planFor, weightText } from './plan';
 import { HOW, lowestStat, statPoints, statValue } from './stats';
 
 /** What the coach shows, and the recorded line it says with it. */
@@ -33,6 +37,7 @@ export function planText(p: Plan, abExercise: string): string {
   if (p.kind === 'rest') return LINES.rest;
   const [upper, core] = p.swap ?? ['Pushups', abExercise];
   const lines = [`${upper}: ${p.pushups}`, `${core}: ${p.abs}`];
+  if (p.session) lines.push(`${p.session.name}: about ${p.session.minutes} min`);
   if (p.extra) lines.push(`${p.extra.name}: ${p.extra.amount} ${p.extra.unit}, for ${p.extra.stat}`);
   return [p.kind === 'recovery' ? 'Recovery quest today:' : 'Today:', ...lines].join('\n');
 }
@@ -75,6 +80,56 @@ function statReply(f: Facts, stat: Stat): Reply {
   };
 }
 
+/** Will the main goal be reached in time, and how the others are doing. */
+function goalReply(f: Facts): Reply {
+  const { goals, main } = f.fit;
+  const g = mainGoal(goals, main);
+  if (!g) return { say: 'noGoals', text: LINES.noGoals };
+  const m = measuresOf(f);
+  const date = g.date && parseDay(g.date).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+  const ok = onTrack(g, m);
+  const first = reached(g, m)
+    ? `You reached "${g.text}". Well done. Write the next one under Plan.`
+    : g.kind !== 'number' || !date || ok === null
+      ? `"${g.text}": ${stateText(g, m)}.`
+      : ok
+        ? `Yes, if you keep going like this. You are at ${tidy(valueNow(g, m))} of ${tidy(g.to)} ${g.unit}, on the line to ${date}.`
+        : `Not quite yet. You are at ${tidy(valueNow(g, m))} of ${tidy(g.to)} ${g.unit}, a little behind the line to ${date}. Keep to your training days, or move the date under Plan.`;
+  const others = goals.filter((x) => x !== g).map((x) => `${x.text}: ${stateText(x, m)}`);
+  return { say: 'goals', text: [first, ...others].join('\n') };
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function fitterReply(f: Facts): Reply {
+  const monday = weekStart(f.today);
+  const sessions = (from: number) =>
+    [0, 1, 2, 3].reduce((n, w) => n + sessionsIn(f.extras, addDays(monday, -7 * (from + w))), 0);
+  const [now, before] = [sessions(0), sessions(4)];
+  const reps = insights({ ...f, coach: { ...f.coach, forgot: [] } }).reps;
+  const g = mainGoal(f.fit.goals, f.fit.main);
+  const m = measuresOf(f);
+  const out: string[] = [];
+  if (reps?.grown) {
+    const [a, b] = [Math.round(reps.first.push), Math.round(reps.now.push)];
+    out.push(a === b ? `You hold steady at about ${b} pushups a day.` : `You went from about ${a} to ${b} pushups a day.`);
+  }
+  if (g?.kind === 'number' && valueNow(g, m) !== g.from)
+    out.push(`On "${g.text}" you went from ${tidy(g.from)} to ${tidy(valueNow(g, m))} ${g.unit}.`);
+  if (now) out.push(`You did ${plural(now, 'training session')} in the last four weeks${before ? `, and ${before} in the four before` : ''}.`);
+  return out.length
+    ? { say: 'fitter', text: out.join(' ') }
+    : { say: 'fitter', text: 'It is too early to say. After two weeks of quests and sessions I can show you.' };
+}
+
+function kitReply(f: Facts, q: string): Reply {
+  const { places, own } = f.fit;
+  const place = places.find((p) => q.toLowerCase().includes(p.name.toLowerCase())) ?? places[0];
+  const n = possibleAt(place).length + own.filter((o) => o.place === place.id).length;
+  const tip = place.kit.length ? '' : ' A resistance band would add an exercise for your back.';
+  return { say: 'kit', text: `${plural(n, 'exercise')} with what you have at ${place.name}.${tip} You can change your equipment under Plan.` };
+}
+
 /** Answers from the player's own data. Order matters: danger first, then pain, then everything else. */
 export function answer(f: Facts, question: string, streak: number): Reply {
   const q = question.trim();
@@ -100,12 +155,14 @@ export function answer(f: Facts, question: string, streak: number): Reply {
       text: `I'll take care of your ${area.toLowerCase()}. First check the warning signs, then I'll change today's workout.`,
     };
   }
+  if (is(/what (can|could) i (do|train)|equipment|dumb ?bell|kettle ?bell/i)) return kitReply(f, q);
   if (is(/weigh|\bbmi\b|\bfat\b|kilo|\bkgs?\b|diet|slim/i)) return weightReply(f);
   if (is(/tired|lazy|can.?t be bothered|don.?t (feel|want)|motivat|skip (it|today)|give up|no energy|bored/i))
     return {
       say: 'lazy',
       text: `${LINES.lazy}${streak > 1 ? ` You are on a streak of ${streak} days.` : ''}`,
     };
+  if (is(/fitter|improv|getting (better|stronger)/i)) return fitterReply(f);
   if (is(/speed|agil|stamina|strength|\bcore\b|disciplin|\bstats?\b|faster|stronger|endurance|cardio/i)) {
     const named = STATS.find((s) => q.toLowerCase().includes(s.toLowerCase().slice(0, 7)));
     const meant = is(/faster/i) ? 'Speed' : is(/stronger/i) ? 'Strength' : is(/endurance|cardio/i) ? 'Stamina' : null;
@@ -123,11 +180,7 @@ export function answer(f: Facts, question: string, streak: number): Reply {
     };
   if (is(/water|drink|thirst|hydrat/i)) return only('water');
   if (is(/sleep|\brest\b/i)) return only('sleep');
-  if (is(/goal|doing|progress/i)) {
-    const goals = f.coach.goals;
-    if (!goals.length) return only('noGoals');
-    return { say: 'goals', text: goals.map((g) => `${g.text}: ${goalShare(g, f)}%`).join('\n') };
-  }
+  if (is(/goal|doing|progress|in time/i)) return goalReply(f);
   if (is(/today|plan|workout|work out|train|exercise|\bdo\b/i))
     return { say: 'plan', text: cap(planText(planFor(f), f.profile.abExercise)) };
   if (is(/^(hi|hello|hey|yo)\b/i)) return only('hello');

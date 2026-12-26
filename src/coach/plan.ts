@@ -1,9 +1,13 @@
 import { ABS_GOAL, PUSHUP_GOAL } from '../config';
+import type { FitData, NumberGoal } from '../fit/data';
+import type { Area } from '../fit/exercises';
+import { mainGoal, Measures, reached, tidy, valueNow } from '../fit/goals';
+import { Session, sessionOn, todaysSession } from '../fit/week';
 import { addDays, dayKey, isCleared, parseDay, recoveryDays, totalsByDay } from '../logic';
 import { daysBetween } from '../season';
-import { ExtraEntry, LogEntry, Profile, Stat, STATS, Swap, Unit } from '../types';
+import { ExtraEntry, LogEntry, Profile, Stat, Swap, Unit } from '../types';
 import { round1, weightNow } from './body';
-import { CoachData, Goal, Trait } from './data';
+import { CoachData, Trait } from './data';
 import { needsRest, swapFor } from './injury';
 import { guessStats, lowestStat, statPoints } from './stats';
 
@@ -16,6 +20,7 @@ export interface Facts {
   extras: ExtraEntry[];
   rest: ReadonlySet<string>;
   coach: CoachData;
+  fit: FitData;
 }
 
 export interface Learned {
@@ -81,7 +86,7 @@ function favourite(f: Facts): { name: string; days: number } | null {
   const from = addDays(f.today, -WEEKS * 7);
   const seen = new Map<string, { name: string; days: Set<string> }>();
   for (const e of f.extras) {
-    if (e.day < from) continue;
+    if (e.day < from || e.session) continue;
     const key = e.name.toLowerCase();
     if (!seen.has(key)) seen.set(key, { name: e.name, days: new Set() });
     seen.get(key)!.days.add(e.day);
@@ -155,21 +160,29 @@ const EXTRAS: Record<Stat, Extra> = {
   Discipline: { stat: 'Discipline', name: 'Stretching', unit: 'min', amount: 5 },
 };
 
-/** The stat a goal needs most. */
-function goalStat(goals: Goal[]): Stat | null {
-  for (const g of goals) {
-    if (goalShare(g, null) >= 100) continue;
-    if (g.kind === 'Weight') return 'Stamina';
-    const stat = guessStats(g.text, 'reps')[0];
-    if (g.kind === 'Looks' && /\babs\b|six.?pack|stomach|belly/i.test(g.text)) return 'Core';
-    if (g.kind !== 'Habit') return stat;
+const FOCUS_STAT: Partial<Record<Area, Stat>> = {
+  push: 'Strength',
+  pull: 'Strength',
+  legs: 'Strength',
+  core: 'Core',
+  run: 'Stamina',
+  move: 'Agility',
+};
+
+/** The stat the main goal needs most, or the next goal when that one is reached. */
+function goalStat(f: Facts): Stat | null {
+  const main = mainGoal(f.fit.goals, f.fit.main);
+  for (const g of main ? [main, ...f.fit.goals.filter((x) => x !== main)] : []) {
+    if (reached(g, measuresOf(f))) continue;
+    const stat = g.focus.map((a) => FOCUS_STAT[a]).find(Boolean);
+    if (stat) return stat;
   }
   return null;
 }
 
 /** The player's own workout for this stat when there is one, otherwise a simple one without equipment. */
 function extraFor(stat: Stat, extras: ExtraEntry[]): Extra {
-  const own = extras.findLast((e) => (e.trains ?? guessStats(e.name, e.unit)).includes(stat));
+  const own = extras.findLast((e) => !e.session && (e.trains ?? guessStats(e.name, e.unit)).includes(stat));
   return own ? { stat, name: own.name, unit: own.unit, amount: own.amount, desc: own.desc } : EXTRAS[stat];
 }
 
@@ -178,70 +191,60 @@ export interface Plan {
   pushups: number;
   abs: number;
   swap: Swap | null;
-  extra: Extra | null;
+  session: Session | null; // the guided session of today's training plan
+  extra: Extra | null; // something short on a day without a session
 }
 
 const STEP = 2; // reps added or taken off for each workout that felt easy or hard
 
 export function planFor(f: Facts, i: Insights = insights(f)): Plan {
-  const { injury, goals } = f.coach;
-  if (needsRest(injury)) return { kind: 'rest', pushups: 0, abs: 0, swap: null, extra: null };
+  const { injury } = f.coach;
+  if (needsRest(injury)) return { kind: 'rest', pushups: 0, abs: 0, swap: null, session: null, extra: null };
+  const session = todaysSession(f.fit, { today: f.today, injury, extras: f.extras }) ?? null;
   const swap = swapFor(injury, f.profile.abExercise);
-  if (swap) return { kind: 'recovery', pushups: PUSHUP_GOAL, abs: ABS_GOAL, swap, extra: null };
+  if (swap) return { kind: 'recovery', pushups: PUSHUP_GOAL, abs: ABS_GOAL, swap, session, extra: null };
 
   const by = Math.max(-3, Math.min(3, i.ease?.by ?? 0)) * STEP;
-  const target = goals.find((g) => g.auto?.what === 'pushups')?.auto?.to ?? 0;
+  const target = f.fit.goals.find((g): g is NumberGoal => g.kind === 'number' && g.auto === 'pushups')?.to ?? 0;
   const push = i.reps?.now.push ?? PUSHUP_GOAL;
   const abs = i.reps?.now.abs ?? ABS_GOAL;
   // A pushup goal adds a little more than usual each day, never a jump.
   const reach = push < target ? Math.min(STEP, target - push) : 0;
 
   // Turns between the lowest stat and the one the goals need.
-  const wanted = [i.lowest, goalStat(goals)].filter((s) => s !== null);
+  const wanted = [i.lowest, goalStat(f)].filter((s) => s !== null);
   const stat = wanted[daysBetween('2026-01-01', f.today) % Math.max(1, wanted.length)] ?? 'Stamina';
   return {
     kind: 'normal',
     pushups: Math.max(PUSHUP_GOAL, Math.round(push + by + reach)),
     abs: Math.max(ABS_GOAL, Math.round(abs + by)),
     swap: null,
-    extra: extraFor(stat, f.extras),
+    session,
+    extra: session || sessionOn(f.extras, f.today) ? null : extraFor(stat, f.extras),
   };
 }
 
 // ---- Goals ----------------------------------------------------------------------------
 
-/** 0 to 100. */
-export function goalShare(g: Goal, f: Facts | null): number {
-  if (!g.auto || !f) return g.done;
-  const { what, from, to } = g.auto;
-  let now = from;
-  if (what === 'weight') now = weightNow(f.coach) ?? from;
-  else
-    for (const [day, t] of totalsByDay(f.logs, f.profile.id))
-      if (day >= addDays(f.today, -13) && t.pushups > now && !recoveryDays(f.logs, f.profile.id).has(day)) now = t.pushups;
-  if (from === to) return now === to ? 100 : 0;
-  return Math.max(0, Math.min(100, Math.round((100 * (now - from)) / (to - from))));
-}
+export const measuresOf = (f: Facts): Measures => ({
+  today: f.today,
+  playerId: f.profile.id,
+  logs: f.logs,
+  coach: f.coach,
+});
 
 /** How the weight goal is going, at the pace the NHS calls safe. */
 export function weightText(f: Facts): string | null {
   const now = weightNow(f.coach);
-  const goal = f.coach.goals.find((g) => g.auto?.what === 'weight')?.auto;
+  const goal = f.fit.goals.find((g): g is NumberGoal => g.kind === 'number' && (g.auto === 'weight' || g.auto === 'lost'));
   if (!now || !goal) return null;
-  const losing = goal.to < goal.from;
-  const left = round1(losing ? now - goal.to : goal.to - now);
-  if (left <= 0) return `You are at your goal of ${goal.to} kg. Now we hold it.`;
+  const change = goal.auto === 'lost' ? valueNow(goal, measuresOf(f)) - goal.to : goal.to - now; // kilos still to go
+  const losing = goal.auto === 'lost' ? goal.to > goal.from : goal.to < goal.from;
+  const left = round1(losing ? -change : change);
+  if (left <= 0) return `You are at your goal of ${tidy(goal.to)} ${goal.unit}. Now we hold it.`;
   if (losing) {
     const [quick, slow] = [Math.ceil(left), Math.ceil(left * 2)];
     return `You weigh ${now} kg, ${left} kg from your goal. At a safe half to one kilo a week, that is about ${quick === slow ? plural(quick, 'week') : `${quick} to ${slow} weeks`}.`;
   }
   return `You weigh ${now} kg, ${left} kg from your goal. Go slowly, eat enough protein and keep training, so most of it is muscle.`;
 }
-
-/** The goal wants a number of pushups: "40 pushups in a day". */
-export function pushupTarget(text: string): number | null {
-  const m = text.match(/(\d{2,3})\s*(?:push|press)[\s-]*ups?/i);
-  return m && Number(m[1]) <= 500 ? Number(m[1]) : null;
-}
-
-export const statIndex = (s: Stat) => STATS.indexOf(s);

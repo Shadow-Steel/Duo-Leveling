@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Sheet } from '../components/kit';
 import { MemberPicker, SystemWindow } from '../components/ui';
 import { extraText, summarise } from '../extras';
+import { useFlow } from '../flow/context';
 import { addDays, daysOf, DayTotal, isCleared, lateDays, parseDay, totalsByDay, weekStart } from '../logic';
 import { clearedDaysOf, clearedFromState, countBetween, daysBetween, Season, seasonFor } from '../season';
 import { colors, display } from '../theme';
@@ -126,6 +128,7 @@ const SeasonMap = React.memo(function SeasonMap({
 });
 
 export function Calendar({ app }: { app: AppModel }) {
+  const { back } = useFlow();
   const { today, logs, extras, notes, group } = app;
   const profile = app.profile!;
   const season = useMemo(() => seasonFor(today), [today]);
@@ -189,11 +192,12 @@ export function Calendar({ app }: { app: AppModel }) {
   const [y, m] = month.split('-').map(Number);
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.scroll}
-      refreshControl={<RefreshControl refreshing={app.syncing} onRefresh={app.sync} tintColor={colors.glow} />}
+    <Sheet
+      title="Calendar"
+      onBack={back}
+      refresh={<RefreshControl refreshing={app.syncing} onRefresh={app.sync} tintColor={colors.glow} />}
     >
-      <SystemWindow title="Calendar">
+      <SystemWindow>
         <View style={styles.monthRow}>
           <Pressable
             accessibilityLabel="Previous month"
@@ -280,12 +284,11 @@ export function Calendar({ app }: { app: AppModel }) {
           people.map((p, i) => <SeasonMap key={i} person={p} season={season} today={today} />)
         )}
       </SystemWindow>
-    </ScrollView>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: 16, paddingBottom: 40 },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   nav: {
     width: 40,

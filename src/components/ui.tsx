@@ -8,11 +8,13 @@ import { colors, display, displayBold, rankColors } from '../theme';
 /** The glowing blue "system window" panel used across the app. */
 export function SystemWindow({
   title,
+  right,
   children,
   accent = colors.glow,
   style,
 }: {
   title?: string;
+  right?: ReactNode; // beside the title
   children: ReactNode;
   accent?: string;
   style?: ViewStyle;
@@ -27,9 +29,12 @@ export function SystemWindow({
         style={styles.windowInner}
       >
         {title ? (
-          <Text accessibilityRole="header" style={[styles.title, accent !== colors.glow && { color: accent }]}>
-            {title}
-          </Text>
+          <View style={styles.titleRow}>
+            <Text accessibilityRole="header" style={[styles.title, accent !== colors.glow && { color: accent }]}>
+              {title}
+            </Text>
+            {right}
+          </View>
         ) : null}
         {children}
       </LinearGradient>
@@ -271,14 +276,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(59, 120, 194, 0.4)',
     ...CUT,
-    marginBottom: 12,
+    marginTop: 12,
     backgroundColor: colors.bg,
   },
   windowInner: { ...CUT, padding: 16 },
   corner: { position: 'absolute', width: 18, height: 18 },
   cornerTop: { left: -1, top: -1, borderLeftWidth: 2, borderTopWidth: 2, borderTopLeftRadius: 6 },
   cornerBottom: { right: -1, bottom: -1, borderRightWidth: 2, borderBottomWidth: 2, borderBottomRightRadius: 6 },
-  title: { color: colors.text, fontFamily: displayBold, fontSize: 18, marginBottom: 12 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12 },
+  title: { color: colors.text, fontFamily: displayBold, fontSize: 18, flexShrink: 1 },
   barTrack: { backgroundColor: 'rgba(255,255,255,0.07)', overflow: 'hidden', width: '100%' },
   button: {
     borderWidth: 1,

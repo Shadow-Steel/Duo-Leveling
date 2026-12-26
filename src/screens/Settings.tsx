@@ -1,10 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
 import React, { useState } from 'react';
-import { ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Sheet } from '../components/kit';
 import { GlowButton, Label, pad2, Stepper, SystemWindow } from '../components/ui';
 import { PushCard } from '../components/PushCard';
 import { MAX_MEMBERS } from '../config';
 import { confirmDestructive } from '../confirm';
+import { useFlow } from '../flow/context';
 import { normalizeCode, prettyCode } from '../ids';
 import { colors, display } from '../theme';
 import type { AppUpdate } from '../updates';
@@ -40,6 +42,7 @@ function UpdateCard({ update }: { update: AppUpdate }) {
 }
 
 export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) {
+  const { back } = useFlow();
   const p = app.profile!;
   const [name, setName] = useState(p.name);
   const [hour, setHour] = useState(p.reminderHour);
@@ -73,7 +76,7 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
     );
 
   return (
-    <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+    <Sheet title="Settings" onBack={back}>
       <SystemWindow title="Daily reminder">
         <View style={styles.timeRow}>
           <Stepper value={hour} onChange={setHour} min={0} max={23} format={pad2} />
@@ -147,17 +150,17 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
 
       <UpdateCard update={update} />
 
-      <GlowButton label="Erase all data" small outline color={colors.danger} onPress={confirmReset} />
+      <GlowButton label="Erase all data" small outline color={colors.danger} onPress={confirmReset} style={{ marginTop: 16 }} />
       <Text style={[styles.note, { textAlign: 'center', marginTop: 16 }]}>
-        Duo Leveling · no account. Your history, weight, goals and injuries live on this phone. Your party sees your reps and player stats.
+        Duo Leveling · no account. Your history, goals, equipment, habits, weight and
+        injuries live on this phone. Your party sees your reps, player stats, that you trained and your raid damage.
         {process.env.EXPO_PUBLIC_BUILD ? ` Build ${process.env.EXPO_PUBLIC_BUILD}.` : ''}
       </Text>
-    </ScrollView>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: 16, paddingBottom: 40 },
   timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   colon: { color: colors.glow, fontSize: 24, marginHorizontal: 8 },
   input: { color: colors.text, fontSize: 18, borderBottomWidth: 1, borderColor: colors.panelEdge, paddingVertical: 8 },
