@@ -99,7 +99,7 @@ export default function App() {
   else
     body = (
       <FlowContext.Provider value={flow}>
-        <View style={styles.fill}>
+        <View style={styles.fill} {...hidden(training || !!step)}>
           <Layer flow={flow} under={sheets.length > 0}>
             {update.state === 'ready' || update.state === 'install' ? (
               <Pressable style={styles.update} onPress={update.apply} accessibilityRole="button">
@@ -167,15 +167,17 @@ export default function App() {
   );
 }
 
+/** Keeps screen readers and the keyboard out of what is under something else. */
+const hidden = (under: boolean) =>
+  Platform.OS === 'web'
+    ? { inert: under }
+    : ({ importantForAccessibility: under ? 'no-hide-descendants' : 'auto' } as const);
+
 /** The tabs, or one full-screen page. Whatever is under another one keeps its state, but rests and can't be reached. */
 function Layer({ flow, under, sheet, children }: { flow: Flow; under: boolean; sheet?: boolean; children: ReactNode }) {
   const value = useMemo(() => (under ? { ...flow, covered: true } : flow), [flow, under]);
   return (
-    <View
-      style={sheet ? styles.sheet : styles.fill}
-      importantForAccessibility={under ? 'no-hide-descendants' : 'auto'}
-      {...(Platform.OS === 'web' ? { inert: under } : null)}
-    >
+    <View style={sheet ? styles.sheet : styles.fill} {...hidden(under)}>
       <FlowContext.Provider value={value}>{children}</FlowContext.Provider>
     </View>
   );
