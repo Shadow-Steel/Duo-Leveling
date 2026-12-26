@@ -130,6 +130,11 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
     setMode('end');
   };
 
+  const endNow = () => {
+    if (!lift && counts(i)) seconds.current += parts[i].seconds - timer.left;
+    finish();
+  };
+
   /** The next part of a run or stretch, or the one after it when the phone slept through the change. */
   const toPart = (from: number, late: number) => {
     let k = from;
@@ -238,8 +243,12 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
       title={title}
       right={
         asking === 'stop' ? null : (
-          <Pressable onPress={() => ask('stop')} accessibilityRole="button" style={s.stop}>
-            <Text style={s.stopText}>Stop</Text>
+          <Pressable
+            onPress={() => (asking === 'hurt' ? goOn() : ask('stop'))}
+            accessibilityRole="button"
+            style={s.stop}
+          >
+            <Text style={s.stopText}>{asking === 'hurt' ? 'Go back' : 'Stop'}</Text>
           </Pressable>
         )
       }
@@ -305,7 +314,7 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
       </>,
       <>
         <Cta label={lift ? 'Skip this exercise' : 'Skip this part'} onPress={skipExercise} style={{ marginTop: 0 }} />
-        <Cta quiet label="End the session" onPress={() => finish()} />
+        <Cta quiet label="End the session" onPress={endNow} />
       </>,
     );
 
@@ -327,14 +336,7 @@ export function SessionSheet({ app, day }: { app: AppModel; day: number }) {
       </>,
       <>
         <Cta label="Keep going" onPress={goOn} style={{ marginTop: 0 }} />
-        <Cta
-          quiet
-          label={some ? 'End and save' : 'Leave'}
-          onPress={() => {
-            if (!lift && counts(i)) seconds.current += parts[i].seconds - timer.left;
-            finish();
-          }}
-        />
+        <Cta quiet label={some ? 'End and save' : 'Leave'} onPress={endNow} />
       </>,
     );
   }

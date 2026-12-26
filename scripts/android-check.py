@@ -94,6 +94,12 @@ def tab(name):
     fail(f'No tab {name}. Seen: {[t for t, _, _ in dump()]}')
 
 
+def top():
+    for _ in range(3):
+        adb('shell', 'input', 'swipe', '500', '700', '500', '1900', '150')
+    time.sleep(1)
+
+
 def back():
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(1)
@@ -157,6 +163,7 @@ for i in range(12):
     time.sleep(1)
     if not pid or running() != pid:
         fail(f'The app closed on fresh start {i + 1}')
+top()
 tap('Start quest')
 time.sleep(12)
 # The coach must be playing its recorded words, not falling back to the phone's own voice.
@@ -249,8 +256,10 @@ tap('See the hit on the boss')
 time.sleep(1.2)
 shot('19-hit')
 expect('HP')
-back()
-expect('Daily quest')
+if find('Continue', 3):  # a level up or a trophy
+    tap('Continue')
+    time.sleep(3)
+tab('Today')
 
 # A goal in the player's own words.
 tab('Plan')
@@ -267,6 +276,7 @@ shot('21-new-week')
 
 # The coach's page, with its recorded sentences.
 tab('Today')
+top()
 tap('Coach')
 expect('Say it')
 adb('logcat', '-c')
@@ -284,6 +294,7 @@ tap('Wrist')
 time.sleep(2)
 shot('23-injury')
 back()
+top()
 expect('Recovery quest')
 time.sleep(3)
 shot('24-recovery')
