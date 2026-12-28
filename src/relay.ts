@@ -54,6 +54,9 @@ export const syncParty = (code: string, body: SyncRequest): Promise<SyncReply> =
 
 export const leaveParty = (code: string, id: string) => post(code, 'leave', { id });
 
+/** Takes another member's profile out of the party. It comes back when the phone it lives on is used again. */
+export const removeMember = (code: string, id: string, member: string) => post(code, 'remove', { id, member });
+
 /** Tells the party once per `key`. Returns false if someone's push service failed, so it's worth asking again. */
 export async function alertParty(code: string, id: string, key: string, title: string, body: string) {
   return !(await post(code, 'alert', { id, key, title, body })).failed;

@@ -34,6 +34,8 @@ export interface SessionResult extends LogResult {
 const listOf = (names: string[]) =>
   names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
+const offline = (e: any) => e?.name === 'AbortError' || e instanceof TypeError;
+
 /** What the relay needs to remind this phone, if its owner turned alerts on. Android has its own reminders. */
 async function pushSetup(p: Profile, done: string): Promise<relay.PushSetup | null> {
   const sub = await pushSubscription();
@@ -195,8 +197,7 @@ export function useApp() {
       }
       setSyncError(null);
     } catch (e: any) {
-      const offline = e?.name === 'AbortError' || e instanceof TypeError;
-      setSyncError(offline ? 'No connection' : String(e?.message ?? e));
+      setSyncError(offline(e) ? 'No connection' : String(e?.message ?? e));
     } finally {
       if (metaRef.current === meta) await store.saveMeta(meta);
       setSyncing(false);
@@ -357,6 +358,25 @@ export function useApp() {
       }
     },
     [commitGroup, commitProfile, sync],
+  );
+
+  /** Takes a profile that was left behind out of the party, for everyone. Returns an error message, or null. */
+  const removeMember = useCallback(
+    async (member: string) => {
+      const p = profileRef.current;
+      if (!p?.groupCode) return 'You are not in a party';
+      try {
+        await relay.removeMember(p.groupCode, p.id, member);
+        if (profileRef.current?.groupCode !== p.groupCode) return null; // switched parties meanwhile
+        const g = groupRef.current;
+        commitGroup({ ...g, players: g.players.filter((x) => x.id !== member) });
+        sync();
+        return null;
+      } catch (e: any) {
+        return offline(e) ? 'No connection. Try again when you are online.' : String(e?.message ?? e);
+      }
+    },
+    [commitGroup, sync],
   );
 
   const updateProfile = useCallback(
@@ -572,6 +592,7 @@ export function useApp() {
     sync,
     onboard,
     changeGroup,
+    removeMember,
     updateProfile,
     logSet,
     undoLast,

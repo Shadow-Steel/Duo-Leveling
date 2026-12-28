@@ -7,6 +7,7 @@
 //   POST /p/<CODE>/alert   { id, key, title, body }  -> { failed: how many phones to try again }
 //   POST /p/<CODE>/test    { id }  -> { ok }, after one alert to that player's own phone
 //   POST /p/<CODE>/leave   { id }
+//   POST /p/<CODE>/remove  { id, member }, for a profile left behind on an old phone
 import { DurableObject } from 'cloudflare:workers';
 import { makeKeys, sendPush } from './push.js';
 
@@ -38,7 +39,7 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === '/') return new Response('Duo Leveling relay is running.', { headers: CORS });
     if (pathname === '/key') return json({ key: (await env.KEYS.getByName('keys').get()).publicKey });
-    const match = pathname.match(/^\/p\/([A-Z0-9]{8,24})\/(sync|alert|test|leave)$/);
+    const match = pathname.match(/^\/p\/([A-Z0-9]{8,24})\/(sync|alert|test|leave|remove)$/);
     if (!match || request.method !== 'POST') return refuse(404, 'Not found');
     const raw = await request.text();
     if (raw.length > MAX_BODY) return refuse(413, 'Too large');
@@ -148,13 +149,13 @@ export class Party extends DurableObject {
         next.rev = ++top;
         await this.ctx.storage.put('rev', top);
       }
-      if (push !== undefined) {
-        next.push = push && cleanPush(push);
+      const back = known?.gone && !next.gone; // its reminder was off, and may be overdue
+      if (push !== undefined) next.push = push && cleanPush(push);
+      if (push !== undefined || back)
         next.remindAt = next.push?.hour !== undefined ? nextReminder(now, next.push) : undefined;
-      }
       members.set(id, next);
       await this.ctx.storage.put(`m:${id}`, next);
-      if (push !== undefined) await this.plan(members);
+      if (push !== undefined || back) await this.plan(members);
     }
     const changed = [...members].filter(([k, m]) => k !== id && m.rev > (Number(rev) || 0));
     return {
@@ -173,12 +174,28 @@ export class Party extends DurableObject {
     return {};
   }
 
+  /**
+   * Takes another member out. Their snapshot and alerts are kept out of sight, so that someone who was removed
+   * by mistake is back, as before, the next time their own phone shares something.
+   */
+  async remove({ id, member }) {
+    if (this.busy()) return { status: 429, error: 'Too many requests, try again in a minute' };
+    const members = await this.members();
+    const me = members.get(id);
+    if (!me?.state || me.gone) return { status: 403, error: 'Not a member' };
+    const m = members.get(member);
+    if (!m || m.gone || member === id) return {};
+    const rev = ((await this.ctx.storage.get('rev')) ?? 0) + 1;
+    await this.ctx.storage.put({ rev, [`m:${member}`]: { ...m, rev, gone: true } });
+    return {};
+  }
+
   /** Tells everyone else once. `key` names the news, so a repeated request reaches only those who missed it. */
   async alert({ id, key, title, body }) {
     if (this.busy()) return { status: 429, error: 'Too many requests, try again in a minute' };
     if (!isText(key, 60) || !isText(title, 200) || !isText(body, 500)) return { status: 400, error: 'Bad alert' };
     const members = await this.members();
-    if (!members.get(id)?.state) return { status: 403, error: 'Not a member' };
+    if (!members.get(id)?.state || members.get(id).gone) return { status: 403, error: 'Not a member' };
     const slot = `a:${id}`;
     const last = await this.ctx.storage.get(slot);
     const told = new Set(last?.key === key ? last.told : []);

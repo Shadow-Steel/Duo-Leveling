@@ -102,6 +102,8 @@ That was the only download: from then on the app updates itself (see below).
 - Alerts are best effort. If one is late, the app still shows your party's progress whenever you open it.
 - A member who leaves, or whose phone is silent for 30 days, frees their place. After 7 silent days they no longer count for
   the party streak.
+- **New phone?** Open the old profile under Party and tap **Remove from party**; anyone in the party can. It comes back if
+  the old phone uses the app again, so erase the data there too. A new profile starts from zero.
 - Deleting the app (or the Home Screen icon) erases that phone's history. Your party keeps your last summary.
 - Updating: push a change to `main` and GitHub rebuilds both versions (Actions tab). Both phones pick it up by
   themselves: Android downloads it in the background and offers a restart, the iPhone gets it when the app is reopened.

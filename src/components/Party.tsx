@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ABS_GOAL, MAX_MEMBERS, PUSHUP_GOAL } from '../config';
 import { extraText } from '../extras';
+import { confirmDestructive } from '../confirm';
 import { useFlow } from '../flow/context';
 import { prettyCode } from '../ids';
 import { addDays, daysOf, DayTotal, isCleared, statsFromState } from '../logic';
@@ -65,8 +66,23 @@ function Row({
   );
 }
 
-function Details({ r, today }: { r: PlayerState; today: string }) {
+function Details({ r, app }: { r: PlayerState; app: AppModel }) {
+  const { today } = app;
   const s = statsFromState(r, today);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async () => {
+    setBusy(true);
+    setError(await app.removeMember(r.id));
+    setBusy(false);
+  };
+  const askRemove = () =>
+    confirmDestructive(
+      `Remove ${r.name}?`,
+      `Last update ${timeAgo(r.at)}. This is for a profile left on an old phone. It disappears for the whole party, and its progress does not move to a new profile. If that phone uses the app again, the profile comes back.`,
+      'Remove',
+      remove,
+    );
   return (
     <View style={styles.details}>
       <Text style={styles.line}>
@@ -83,7 +99,19 @@ function Details({ r, today }: { r: PlayerState; today: string }) {
       ) : null}
       {r.notes?.[today] ? <Text style={styles.line}>“{r.notes[today]}”</Text> : null}
       <WeekDots days={daysOf(r)} color={colors.rival} today={today} />
-      <Text style={styles.seen}>Last update {timeAgo(r.at)}</Text>
+      <View style={styles.foot}>
+        <Pressable
+          onPress={askRemove}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${r.name} from the party`}
+          style={({ pressed }) => [styles.remove, (pressed || busy) && { opacity: 0.5 }]}
+        >
+          <Text style={styles.removeText}>{busy ? 'Removing...' : 'Remove from party'}</Text>
+        </Pressable>
+        <Text style={styles.seen}>Last update {timeAgo(r.at)}</Text>
+      </View>
+      {error ? <Text style={[styles.line, { color: colors.danger }]}>{error}</Text> : null}
     </View>
   );
 }
@@ -137,7 +165,7 @@ export function PartyCard({ app }: { app: AppModel }) {
                   open={shown}
                   onPress={single ? undefined : () => setOpen(open === r.id ? null : r.id)}
                 />
-                {shown ? <Details r={r} today={today} /> : null}
+                {shown ? <Details r={r} app={app} /> : null}
               </View>
             );
           })}
@@ -184,7 +212,10 @@ const styles = StyleSheet.create({
   bars: { width: 92, gap: 5 },
   details: { paddingBottom: 14, paddingLeft: 6 },
   line: { color: colors.text, fontSize: 14, lineHeight: 20, marginBottom: 2 },
-  seen: { color: colors.textDim, fontSize: 12, textAlign: 'right', marginTop: 8 },
+  seen: { color: colors.textDim, fontSize: 12 },
+  foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  remove: { minHeight: 44, justifyContent: 'center', paddingRight: 12 },
+  removeText: { color: colors.danger, fontSize: 14, fontWeight: '600' },
   hint: { color: colors.textDim, fontSize: 13, lineHeight: 19, marginTop: 8 },
   wait: { color: colors.text, fontSize: 16, fontWeight: '600' },
   code: { color: colors.rival, fontFamily: display, fontSize: 26, letterSpacing: 4, textAlign: 'center', marginTop: 10 },
