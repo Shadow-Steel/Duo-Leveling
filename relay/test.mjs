@@ -105,6 +105,34 @@ test('alerts reach phones by web push, once', async () => {
   assert.equal((await post('/p/TESTPARTY2/sync', { id: android.id, rev: 0 })).alerts, false);
 });
 
+test('a member can remove an old profile, which returns when its phone is used again', async () => {
+  const P = '/p/REMOVEME22';
+  const [me, friend, old, stranger] = ['Me', 'Friend', 'Friend', 'X'].map(person);
+  const { sub } = phone();
+  const push = { sub, tz: 'UTC', hour: 18, minute: 0 };
+  for (const p of [me, friend]) await post(`${P}/sync`, { id: p.id, state: p, rev: 0 });
+  await post(`${P}/sync`, { id: old.id, state: old, rev: 0, push });
+  const { rev } = await post(`${P}/sync`, { id: friend.id, rev: 0 });
+
+  assert.equal((await post(`${P}/remove`, { id: stranger.id, member: old.id })).status, 403);
+  assert.equal((await post(`${P}/remove`, { id: me.id })).status, 200, 'nobody to remove');
+  assert.equal((await post(`${P}/remove`, { id: me.id, member: old.id })).status, 200);
+  assert.deepEqual((await post(`${P}/sync`, { id: friend.id, rev })).gone, [old.id], 'the others hear of it');
+  assert.deepEqual((await post(`${P}/sync`, { id: me.id, rev: 0 })).members, [friend]);
+  assert.equal((await post(`${P}/remove`, { id: old.id, member: me.id })).status, 403, 'a removed profile has no say');
+  sent.length = 0;
+  const news = { id: me.id, key: 'k', title: 't', body: 'b' };
+  await post(`${P}/alert`, news);
+  assert.equal(sent.length, 0);
+
+  await post(`${P}/sync`, { id: old.id, rev });
+  assert.equal((await post(`${P}/sync`, { id: me.id, rev: 0 })).members.length, 1, 'only looking does not bring it back');
+  await post(`${P}/sync`, { id: old.id, state: old, rev });
+  assert.equal((await post(`${P}/sync`, { id: me.id, rev: 0 })).members.length, 2);
+  await post(`${P}/alert`, { ...news, key: 'k2' });
+  assert.deepEqual(sent.map((s) => s.url), [sub.endpoint], 'with its alerts still on');
+});
+
 test('outsiders and bad requests are refused', async () => {
   const p = person('X');
   assert.equal((await post('/p/TESTPARTY2/alert', { id: p.id, key: 'k', title: 't', body: 'b' })).status, 403);
