@@ -3,7 +3,7 @@ import type { FitData, NumberGoal } from '../fit/data';
 import type { Area } from '../fit/exercises';
 import { mainGoal, Measures, reached, tidy, valueNow } from '../fit/goals';
 import { Session, sessionOn, todaysSession } from '../fit/week';
-import { addDays, dayKey, isCleared, parseDay, recoveryDays, totalsByDay } from '../logic';
+import { addDays, dayKey, isCleared, parseDay, recoveryDays, since, totalsByDay } from '../logic';
 import { daysBetween } from '../season';
 import { ExtraEntry, LogEntry, Profile, Stat, Swap, Unit } from '../types';
 import { round1, weightNow } from './body';
@@ -102,6 +102,10 @@ function favourite(f: Facts): { name: string; days: number } | null {
 const easeOf = (feel: CoachData['feel']) =>
   feel.slice(-5).reduce((n, [, how]) => n + (how === 'Easy' ? 1 : how === 'Hard' ? -1 : 0), 0);
 
+/** Training points as the player's stats show them. The rest of what the coach knows survives a stats reset. */
+export const pointsOf = (f: Facts) =>
+  statPoints(since(f.logs, f.profile.statsFrom), since(f.extras, f.profile.statsFrom), f.profile.id);
+
 /** Everything the coach has noticed and may use. The player can make it forget any of it. */
 export function insights(f: Facts) {
   const keep = <T>(id: Trait, value: T): T | null => (f.coach.forgot.includes(id) ? null : value);
@@ -112,7 +116,7 @@ export function insights(f: Facts) {
     hour: keep('time', usualHour(f)),
     hard: keep('weak', hardDay(f)),
     reps: keep('best', usualReps(f)),
-    lowest: keep('stat', trained >= 3 ? lowestStat(statPoints(f.logs, f.extras, f.profile.id)) : null),
+    lowest: keep('stat', trained >= 3 ? lowestStat(pointsOf(f)) : null),
     like: keep('like', favourite(f)),
     ease: keep('feel', felt.length ? { by: easeOf(felt) } : null),
   };

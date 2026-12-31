@@ -20,6 +20,7 @@ export interface Profile {
   reminderMinute: number;
   abExercise: AbExercise;
   createdAt: string;
+  statsFrom?: string; // the day the player reset their stats; earlier days are history and no longer count
 }
 
 /** One check-in: a set of reps logged at one moment. A day can have many. */
@@ -98,6 +99,8 @@ export interface PlayerState {
   raid?: Record<string, number>; // recent days: damage from guided sessions
   feed?: News[]; // the latest things the party may cheer for
   cheers?: string[]; // the news of others this player cheered for (see fit/raid.ts)
+  /** After a reset: the first day that counts for this player's own stats, and the `pre` run from there. */
+  fresh?: { day: string; pre: number };
   tot: { p: number; a: number; c: number; best: number; xp: number };
 }
 

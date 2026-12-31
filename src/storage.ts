@@ -66,6 +66,7 @@ export const saveDuels = (d: DuelHistory) => write(K.duels, d);
 /** Celebrations that were already shown. */
 export interface Seen {
   duoDay?: string;
+  from?: string; // the stats reset that `trophies` belongs to
   trophies: string[];
 }
 export const loadSeen = () => read<Seen>(K.seen, { trophies: [] });

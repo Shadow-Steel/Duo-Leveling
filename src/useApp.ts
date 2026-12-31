@@ -6,7 +6,7 @@ import { MAX_REST_DAYS, needsRest, restDays, swapFor, updateRest } from './coach
 import { emptyFit, FitData } from './fit/data';
 import { MAX_CHEERS, newCheers } from './fit/raid';
 import { Session } from './fit/week';
-import { addDays, buildState, dayKey, DayTotal, isCleared, statsFor, statsFromState, totalsByDay } from './logic';
+import { addDays, buildState, dayKey, DayTotal, isCleared, since, statsFor, statsFromState, totalsByDay } from './logic';
 import { cancelDailyReminder, scheduleDailyReminder } from './notifications';
 import { pushSubscription } from './push';
 import * as relay from './relay';
@@ -104,6 +104,8 @@ export function useApp() {
 
   const syncAgain = useRef(false);
   const restRef = () => restDays(coachRef.current.rests, dayKey());
+  const statsNow = (p: Profile) =>
+    statsFor(since(logsRef.current, p.statsFrom), p.id, dayKey(), since(extrasRef.current, p.statsFrom), restRef());
 
   const syncOnce = useCallback(async () => {
     const p = profileRef.current;
@@ -172,7 +174,7 @@ export function useApp() {
           relay.alertParty(p.groupCode!, p.id, key, title, body);
         // Tell the party if I cleared today and that alert hasn't gone out yet.
         if (meta.pendingAlertDay === today) {
-          const s = statsFor(logsRef.current, p.id, today, [], restRef());
+          const s = statsNow(p);
           const [upper, core] = logsRef.current.findLast((l) => l.day === today)?.swap ?? ['Pushups', p.abExercise];
           const done = await tell(
             `clear-${today}`,
@@ -399,7 +401,7 @@ export function useApp() {
       if (!p || (pushups <= 0 && abs <= 0)) return null;
       const day = late ? addDays(dayKey(), -1) : dayKey();
       const clearedBefore = isCleared(totalsByDay(logsRef.current, p.id).get(day));
-      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
+      const before = statsNow(p);
       const swap = swapFor(coachRef.current.injury, p.abExercise);
       const entry: LogEntry = {
         id: uuid(),
@@ -412,7 +414,7 @@ export function useApp() {
         ...(!late && swap ? { swap } : {}),
       };
       commitLogs([...logsRef.current, entry]);
-      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
+      const after = statsNow(p);
       const total = totalsByDay(logsRef.current, p.id).get(day)!;
       const clearedNow = !clearedBefore && isCleared(total);
       if (clearedNow && p.groupCode) {
@@ -453,12 +455,12 @@ export function useApp() {
     (day: string, name: string, unit: Unit, amount: number, desc = '', trains?: Stat[]): LogResult | null => {
       const p = profileRef.current;
       if (!p || !name || amount <= 0) return null;
-      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
+      const before = statsNow(p);
       const entry: ExtraEntry = { id: uuid(), day, name, unit, amount, at: new Date().toISOString() };
       if (desc) entry.desc = desc;
       if (trains?.length) entry.trains = trains;
       commitExtras([...extrasRef.current, entry]);
-      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
+      const after = statsNow(p);
       sync();
       return {
         clearedNow: false,
@@ -509,7 +511,7 @@ export function useApp() {
     (s: Session, share: number, hard: boolean, from: string): SessionResult | null => {
       const p = profileRef.current;
       if (!p || share <= 0) return null;
-      const before = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
+      const before = statsNow(p);
       const hits = s.kind === 'run' ? ['Legs'] : [...new Set(s.moves.flatMap((m) => m.hits))];
       const entry: ExtraEntry = {
         id: uuid(),
@@ -521,7 +523,7 @@ export function useApp() {
         session: { kind: s.kind, hits, hard, share: Math.min(1, Math.round(share * 100) / 100), from },
       };
       commitExtras([...extrasRef.current, entry]);
-      const after = statsFor(logsRef.current, p.id, dayKey(), extrasRef.current, restRef());
+      const after = statsNow(p);
       sync();
       return {
         id: entry.id,
@@ -544,6 +546,9 @@ export function useApp() {
   );
 
   const rest = useMemo(() => restDays(coach.rests, today), [coach.rests, today]);
+
+  /** Starts the player's own stats over from today. Nothing is deleted: the journal and calendar keep every day. */
+  const resetStats = useCallback(() => updateProfile({ statsFrom: dayKey() }), [updateProfile]);
 
   const resetEverything = useCallback(async () => {
     clearTimeout(noteSync.current);
@@ -599,6 +604,7 @@ export function useApp() {
     addExtra,
     removeExtra,
     setNote,
+    resetStats,
     resetEverything,
   };
 }

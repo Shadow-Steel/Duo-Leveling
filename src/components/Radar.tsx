@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { HOW, statLetter, statPoints, statValue } from '../coach/stats';
 import { FxView } from '../fx/FxView';
+import { since } from '../logic';
 import { colors, display, displayBold, rankColors } from '../theme';
 import { STATS } from '../types';
 import { useFlow } from '../flow/context';
@@ -22,8 +23,11 @@ const share = (n: number, of: number): `${number}%` => `${(n / of) * 100}%`;
 /** The player's six stats, which spread towards the corners with training. */
 export function StatsCard({ app }: { app: AppModel }) {
   const { covered, others } = useFlow();
-  const id = app.profile!.id;
-  const values = useMemo(() => statPoints(app.logs, app.extras, id).map(statValue), [app.logs, app.extras, id]);
+  const { id, statsFrom } = app.profile!;
+  const values = useMemo(
+    () => statPoints(since(app.logs, statsFrom), since(app.extras, statsFrom), id).map(statValue),
+    [app.logs, app.extras, id, statsFrom],
+  );
   const [pick, setPick] = useState(0);
   const [other, setOther] = useState<string | null>(null);
   const shared = others.filter((o) => o.stats?.length === STATS.length);

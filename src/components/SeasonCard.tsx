@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { totalsByDay } from '../logic';
-import { clearedDaysOf, clearedFromState, countBetween, leadLine, seasonFor } from '../season';
+import { clearedDaysOf, clearedFromState, clearedSince, countBetween, leadLine, seasonFor } from '../season';
+import { useFlow } from '../flow/context';
 import { colors, display } from '../theme';
 import { AppModel } from '../useApp';
 import { Ring } from './Ring';
@@ -9,10 +9,10 @@ import { Label, SystemWindow } from './ui';
 
 /** The headline: which day it is, how many are cleared, and who is in front. */
 export function SeasonCard({ app }: { app: AppModel }) {
-  const { today, logs, group } = app;
-  const id = app.profile!.id;
+  const { today, group } = app;
+  const { freshDays } = useFlow();
   const season = useMemo(() => seasonFor(today), [today]);
-  const mine = useMemo(() => clearedDaysOf(totalsByDay(logs, id)), [logs, id]);
+  const mine = useMemo(() => clearedDaysOf(freshDays), [freshDays]);
   const cleared = countBetween(mine, season.first, season.last);
   const lead = useMemo(() => {
     const count = season.warmup ? mine.size : cleared;
@@ -20,7 +20,9 @@ export function SeasonCard({ app }: { app: AppModel }) {
     const best = group.players
       .map((r) => ({
         name: r.name,
-        n: season.warmup ? r.tot.c : countBetween(clearedFromState(r), season.first, season.last),
+        n: season.warmup
+          ? r.tot.c
+          : countBetween(clearedSince(clearedFromState(r), r.fresh?.day), season.first, season.last),
       }))
       .sort((a, b) => b.n - a.n)[0];
     return best && leadLine(count, best.n, best.name);

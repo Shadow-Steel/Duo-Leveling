@@ -28,7 +28,7 @@ function ago(at: number) {
 }
 
 export function Party({ app, hit }: { app: AppModel; hit?: number }) {
-  const { myDays, others, duel, rival, league, covered, open } = useFlow();
+  const { myDays, freshDays, others, duel, rival, league, covered, open } = useFlow();
   const { today, logs, extras, rest, fit } = app;
   const { id, name, groupCode } = app.profile!;
   const fx = useRef<FxHandle>(null);
@@ -52,9 +52,9 @@ export function Party({ app, hit }: { app: AppModel; hit?: number }) {
     return raidOf(party, today);
   }, [id, myDays, extras, rest, others, today]);
   const feed = useMemo(() => {
-    const mine = newsOf(logs, extras, id, today, (day) => runEndingAt(myDays, day, rest).n);
+    const mine = newsOf(logs, extras, id, today, (day) => runEndingAt(freshDays, day, rest).n);
     return feedOf({ id, name, feed: mine }, others);
-  }, [logs, extras, id, name, today, rest, myDays, others]);
+  }, [logs, extras, id, name, today, rest, freshDays, others]);
   const most = Math.max(1, ...raid.damage.map((d) => d.points));
 
   // The blow of the session that was just finished lands once the boss is in sight.
