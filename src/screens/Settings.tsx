@@ -8,6 +8,7 @@ import { MAX_MEMBERS } from '../config';
 import { confirmDestructive } from '../confirm';
 import { useFlow } from '../flow/context';
 import { normalizeCode, prettyCode } from '../ids';
+import { parseDay } from '../logic';
 import { colors, display } from '../theme';
 import type { AppUpdate } from '../updates';
 import { AppModel, JoinMode } from '../useApp';
@@ -68,6 +69,17 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
     if (err) return;
     setCode('');
   };
+
+  const longDate = (day: string) =>
+    parseDay(day).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+
+  const confirmStatReset = () =>
+    confirmDestructive(
+      'Reset your stats?',
+      `Your level, rank, XP, streak, totals, player stats and trophies start over from today, ${longDate(app.today)}. Anything you log today counts. This cannot be undone.\n\nYour notes and workouts stay in the Journal and Calendar.`,
+      'Reset',
+      app.resetStats,
+    );
 
   const confirmReset = () =>
     confirmDestructive(
@@ -157,6 +169,22 @@ export function Settings({ app, update }: { app: AppModel; update: AppUpdate }) 
       <PushCard app={app} always />
 
       <UpdateCard update={update} />
+
+      <SystemWindow title="Fresh start" accent={colors.gold}>
+        <Text style={styles.noteTop}>
+          Start your level, streak, totals and trophies again from zero. Your notes, workouts and goals stay
+          {p.groupCode ? ", and so does your party's streak" : ''}.
+        </Text>
+        <GlowButton
+          label="Reset my stats"
+          small
+          outline
+          color={colors.gold}
+          onPress={confirmStatReset}
+          style={{ marginTop: 12 }}
+        />
+        {p.statsFrom ? <Text style={styles.note}>Your stats count from {longDate(p.statsFrom)}.</Text> : null}
+      </SystemWindow>
 
       <GlowButton label="Erase all data" small outline color={colors.danger} onPress={confirmReset} style={{ marginTop: 16 }} />
       <Text style={[styles.note, { textAlign: 'center', marginTop: 16 }]}>

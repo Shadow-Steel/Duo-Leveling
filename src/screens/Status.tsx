@@ -6,8 +6,8 @@ import { StatsCard } from '../components/Radar';
 import { Trophies } from '../components/Trophies';
 import { Bar, Label, MemberPicker, RankBadge, SystemWindow } from '../components/ui';
 import { useFlow } from '../flow/context';
-import { daysOf, lastNDays, parseDay, statsFromState, Stats, weekTotals } from '../logic';
-import { Block, blocksFor, clearedDaysOf, clearedFromState, seasonFor } from '../season';
+import { daysOf, daysSince, lastNDays, parseDay, statsFromState, Stats, weekTotals } from '../logic';
+import { Block, blocksFor, clearedDaysOf, clearedFromState, clearedSince, seasonFor } from '../season';
 import { colors, display, rankColors } from '../theme';
 import { AppModel } from '../useApp';
 
@@ -150,7 +150,7 @@ function Blocks({ mine, rival, year }: { mine: Block[]; rival?: { name: string; 
 export function Status({ app }: { app: AppModel }) {
   const profile = app.profile!;
   const { today } = app;
-  const { me, myDays, others, rival: opponent, duo, duel, league, won, trophies, covered, back } = useFlow();
+  const { me, myDays, freshDays, others, rival: opponent, duo, duel, league, won, trophies, covered, back } = useFlow();
   // Who the comparisons below are with: this week's opponent until the player picks someone.
   const [picked, setPicked] = useState<string | null>(null);
   const rival = others.find((o) => o.id === picked) ?? opponent;
@@ -158,9 +158,9 @@ export function Status({ app }: { app: AppModel }) {
   const theirDays = useMemo(() => (rival ? daysOf(rival) : null), [rival]);
   const myWeek = weekTotals(myDays, today);
   const theirWeek = theirDays ? weekTotals(theirDays, today) : null;
-  const myBlocks = useMemo(() => blocksFor(clearedDaysOf(myDays), today), [myDays, today]);
+  const myBlocks = useMemo(() => blocksFor(clearedDaysOf(freshDays), today), [freshDays, today]);
   const theirBlocks = useMemo(
-    () => (rival ? { name: rival.name, blocks: blocksFor(clearedFromState(rival), today) } : undefined),
+    () => (rival ? { name: rival.name, blocks: blocksFor(clearedSince(clearedFromState(rival), rival.fresh?.day), today) } : undefined),
     [rival, today],
   );
 
@@ -207,8 +207,8 @@ export function Status({ app }: { app: AppModel }) {
       <SystemWindow title="Last 14 days">
         <Chart
           series={[
-            { color: colors.glow, days: myDays },
-            ...(theirDays ? [{ color: colors.rival, days: theirDays }] : []),
+            { color: colors.glow, days: freshDays },
+            ...(theirDays ? [{ color: colors.rival, days: daysSince(theirDays, rival?.fresh?.day) }] : []),
           ]}
         />
         <Text style={styles.legend}>Total reps per day. Dashed line = daily quest (50).</Text>

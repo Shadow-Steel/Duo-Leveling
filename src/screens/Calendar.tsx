@@ -5,7 +5,7 @@ import { MemberPicker, SystemWindow } from '../components/ui';
 import { extraText, summarise } from '../extras';
 import { useFlow } from '../flow/context';
 import { addDays, daysOf, DayTotal, isCleared, lateDays, parseDay, totalsByDay, weekStart } from '../logic';
-import { clearedDaysOf, clearedFromState, countBetween, daysBetween, Season, seasonFor } from '../season';
+import { clearedDaysOf, clearedFromState, clearedSince, countBetween, daysBetween, Season, seasonFor } from '../season';
 import { colors, display } from '../theme';
 import { SharedExtra } from '../types';
 import { AppModel } from '../useApp';
@@ -40,6 +40,7 @@ interface Person {
   color: string;
   days: Map<string, DayTotal>;
   cleared: Set<string>;
+  from?: string; // the day of their last stats reset; the season counts from there
   late: Set<string>;
   extrasOn: (day: string) => SharedExtra[];
   noteOn: (day: string) => string | undefined;
@@ -87,7 +88,8 @@ const SeasonMap = React.memo(function SeasonMap({
 }) {
   const start = weekStart(season.first);
   const weeks = Math.ceil((daysBetween(start, season.last) + 1) / 7);
-  const total = countBetween(person.cleared, season.first, season.last);
+  const cleared = clearedSince(person.cleared, person.from);
+  const total = countBetween(cleared, season.first, season.last);
   return (
     <View style={{ marginBottom: 14 }}>
       <View style={styles.mapHead}>
@@ -104,7 +106,7 @@ const SeasonMap = React.memo(function SeasonMap({
               const outside = d < season.first || d > season.last;
               const color = outside
                 ? 'transparent'
-                : person.cleared.has(d)
+                : cleared.has(d)
                   ? person.color
                   : d < today
                     ? 'rgba(127,147,181,0.30)'
@@ -115,7 +117,7 @@ const SeasonMap = React.memo(function SeasonMap({
                   style={[
                     styles.mapCell,
                     { backgroundColor: color },
-                    d === today && { backgroundColor: person.cleared.has(d) ? person.color : colors.gold },
+                    d === today && { backgroundColor: cleared.has(d) ? person.color : colors.gold },
                   ]}
                 />
               );
@@ -143,6 +145,7 @@ export function Calendar({ app }: { app: AppModel }) {
         color: colors.glow,
         days: mine,
         cleared: clearedDaysOf(mine),
+        from: profile.statsFrom,
         late: lateDays(logs, profile.id),
         extrasOn: (d) => summarise(extras, d),
         noteOn: (d) => notes[d]?.text.trim(),
@@ -154,12 +157,13 @@ export function Calendar({ app }: { app: AppModel }) {
         color: colors.rival,
         days: daysOf(rival),
         cleared: clearedFromState(rival),
+        from: rival.fresh?.day,
         late: new Set(rival.late ?? []),
         extrasOn: (d) => rival.extras?.[d] ?? [],
         noteOn: (d) => rival.notes?.[d],
       });
     return out;
-  }, [logs, extras, notes, profile.id, profile.name, rival]);
+  }, [logs, extras, notes, profile.id, profile.name, profile.statsFrom, rival]);
   const me = people[0];
   const them = people[1];
 

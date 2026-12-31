@@ -158,14 +158,18 @@ export function settleDuels(history: DuelHistory, mine: Map<string, DayTotal>, r
   return out;
 }
 
-/** Finished weeks in which this player beat everyone. A week waits until every active member's result is in. */
-export function weeksWon(history: DuelHistory, others: PlayerState[], today: string): number {
+/**
+ * Finished weeks in which this player beat everyone. A week waits until every active member's result is in.
+ * After a reset, weeks that ended before `from` no longer count.
+ */
+export function weeksWon(history: DuelHistory, others: PlayerState[], today: string, from = ''): number {
   const active = others
     .filter((o) => addDays(o.today, SILENT_DAYS) >= today)
     .map((o) => ({ id: o.id, from: [joinedDay(o.joined), Object.keys(o.days).sort()[0] ?? '9999'].sort()[1] }));
   let won = 0;
   for (const w of new Set(Object.values(history).flatMap((weeks) => Object.keys(weeks)))) {
     const results = Object.values(history).flatMap((weeks) => (weeks[w] ? [weeks[w]] : []));
+    if (addDays(w, 6) < from) continue;
     const waiting = active.some((o) => o.from <= addDays(w, 6) && !history[o.id]?.[w]);
     if (!waiting && results.every(([mine, theirs]) => mine > theirs)) won++;
   }

@@ -40,6 +40,16 @@ export function weekStart(today = dayKey()): string {
   return addDays(today, -offset);
 }
 
+/**
+ * What counts since the player reset their stats (Profile.statsFrom). Only a player's own stats start over.
+ * The journal and calendar keep every day, and so does what belongs to the party: its streak, week and raid.
+ */
+export const since = <T extends { day: string }>(list: T[], from?: string): T[] =>
+  from ? list.filter((x) => x.day >= from) : list;
+
+export const daysSince = (days: Map<string, DayTotal>, from?: string): Map<string, DayTotal> =>
+  from ? new Map([...days].filter(([d]) => d >= from)) : days;
+
 export function totalsByDay(logs: LogEntry[], playerId: string): Map<string, DayTotal> {
   const m = new Map<string, DayTotal>();
   for (const l of logs) {
@@ -262,7 +272,7 @@ function withJournal(state: PlayerState, extras: ExtraEntry[], notes: Notes, tod
 
 /** Build the snapshot this phone publishes about its player. */
 export function buildState(
-  me: { id: string; name: string; abExercise: string; joinedAt?: string },
+  me: { id: string; name: string; abExercise: string; joinedAt?: string; statsFrom?: string },
   logs: LogEntry[],
   today = dayKey(),
   extras: ExtraEntry[] = [],
@@ -274,7 +284,9 @@ export function buildState(
   const windowStart = addDays(today, -(WINDOW_DAYS - 1));
   const days: Record<string, [number, number]> = {};
   for (const [d, t] of all) if (d >= windowStart && d <= today) days[d] = [t.pushups, t.abs];
-  const s = statsFor(logs, me.id, today, extras, rest);
+  const from = me.statsFrom;
+  const fresh = daysSince(all, from);
+  const s = statsFor(since(logs, from), me.id, today, since(extras, from), rest);
   const { year } = seasonFor(today);
   const state: PlayerState = {
     v: 1,
@@ -288,12 +300,13 @@ export function buildState(
     season: { y: year, bits: encodeSeason(clearedDaysOf(all), year) },
     pre: runEndingAt(all, addDays(windowStart, -1), rest).n,
     joined: me.joinedAt,
-    stats: statPoints(logs, extras, me.id),
+    stats: statPoints(since(logs, from), since(extras, from), me.id),
     rec: [...recoveryDays(logs, me.id)].filter((d) => d >= windowStart),
     rest: [...rest].filter((d) => d >= windowStart),
     raid: damageByDay(extras, today),
-    feed: newsOf(logs, extras, me.id, today, (d) => runEndingAt(all, d, rest).n),
+    feed: newsOf(logs, extras, me.id, today, (d) => runEndingAt(fresh, d, rest).n),
     cheers,
+    ...(from ? { fresh: { day: from, pre: runEndingAt(fresh, addDays(windowStart, -1), rest).n } } : {}),
     tot: { p: s.totalPushups, a: s.totalAbs, c: s.clearedDays, best: s.best, xp: s.xp },
   };
   return withJournal(state, extras, notes, today);
@@ -307,14 +320,14 @@ export function daysOf(state: PlayerState): Map<string, DayTotal> {
 
 /** Another member's stats from their latest snapshot. */
 export function statsFromState(st: PlayerState, today = dayKey()): Stats {
-  const days = daysOf(st);
+  const days = daysSince(daysOf(st), st.fresh?.day);
   const windowStart = addDays(st.today, -(WINDOW_DAYS - 1));
   const lv = levelFromXp(st.tot.xp);
   return {
     totalPushups: st.tot.p,
     totalAbs: st.tot.a,
     clearedDays: st.tot.c,
-    streak: currentStreak(days, today, new Set(st.rest), st.pre, windowStart),
+    streak: currentStreak(days, today, new Set(st.rest), st.fresh?.pre ?? st.pre, windowStart),
     best: st.tot.best,
     xp: st.tot.xp,
     ...lv,

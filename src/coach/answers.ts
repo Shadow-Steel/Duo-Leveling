@@ -8,8 +8,8 @@ import { emptyWatch } from '../watch/data';
 import { bmiFor, isAdult, round1, weightNow } from './body';
 import { Area } from './injury';
 import { LineId, LINES } from './lines';
-import { Facts, insights, measuresOf, Plan, planFor, weightText } from './plan';
-import { HOW, lowestStat, statPoints, statValue } from './stats';
+import { Facts, insights, measuresOf, Plan, planFor, pointsOf, weightText } from './plan';
+import { HOW, lowestStat, statValue } from './stats';
 
 /** What the coach shows, and the recorded line it says with it. */
 export interface Reply {
@@ -74,7 +74,7 @@ export function weightReply(f: Facts): Reply {
 }
 
 function statReply(f: Facts, stat: Stat): Reply {
-  const points = statPoints(f.logs, f.extras, f.profile.id);
+  const points = pointsOf(f);
   const value = Math.round(statValue(points[STATS.indexOf(stat)]));
   return {
     say: stat.toLowerCase() as LineId,
@@ -233,7 +233,7 @@ export function answer(f: Facts, question: string, streak: number): Reply {
   if (is(/speed|agil|stamina|strength|\bcore\b|disciplin|\bstats?\b|faster|stronger|endurance|cardio/i)) {
     const named = STATS.find((s) => q.toLowerCase().includes(s.toLowerCase().slice(0, 7)));
     const meant = is(/faster/i) ? 'Speed' : is(/stronger/i) ? 'Strength' : is(/endurance|cardio/i) ? 'Stamina' : null;
-    return statReply(f, named ?? meant ?? lowestStat(statPoints(f.logs, f.extras, f.profile.id)));
+    return statReply(f, named ?? meant ?? lowestStat(pointsOf(f)));
   }
   if (is(/\babs\b|six.?pack|stomach|belly/i))
     return {

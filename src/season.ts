@@ -69,12 +69,15 @@ export function decodeSeason(hex: string, year: number): Set<string> {
   return out;
 }
 
-/** Every cleared day we know of for a rival: the recent window plus their season so far. */
+/** Every cleared day we know of for a rival: the recent window plus their season so far. A reset leaves them all in. */
 export function clearedFromState(st: PlayerState): Set<string> {
   const out = clearedDaysOf(daysOf(st));
   if (st.season) for (const d of decodeSeason(st.season.bits, st.season.y)) out.add(d);
   return out;
 }
+
+export const clearedSince = (cleared: Set<string>, from?: string): Set<string> =>
+  from ? new Set([...cleared].filter((d) => d >= from)) : cleared;
 
 // ---- Perfect blocks: two-month stretches with every single day cleared ---------------
 
